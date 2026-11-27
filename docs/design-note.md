@@ -69,6 +69,7 @@ erDiagram
         string patientPhone
         string patientEmail
         string status "BOOKED or CANCELLED"
+        datetime createdAt
         boolean receptionActionRequired
     }
 ```
@@ -93,7 +94,7 @@ An appointment ending at 09:30 and another starting at 09:30 do not overlap. One
 
 **When is a slot bookable?** Only if both conditions hold: it is inside one of the doctor's availability slots, **and** it overlaps no `BOOKED` appointment.
 
-**Time model:** `LocalDateTime` in the `Africa/Tunis` zone, with no conversion. "Now" comes from an injected `Clock` so that tests can fix the time. The one-hour cancellation rule uses the same zone. The cancellation deadline is computed as `startTime - 1 hour` (exposed as `cancellableUntil`) and is not stored. The rule is enforced in the service, not only in the page.
+**Time model:** `LocalDateTime` in the `Africa/Tunis` zone, with no conversion. "Now" comes from an injected `Clock` so that tests can fix the time. The one-hour cancellation rule uses the same zone. The cancellation deadline is computed as `startTime - 1 hour` and is not stored. `AppointmentService.cancel()` enforces the rule; the form alone does not decide whether cancellation is allowed.
 
 **Availability slots** must have `start < end` and fit inside a single day (no slot crossing midnight).
 
@@ -115,7 +116,7 @@ Availability only decides whether **new** bookings are accepted. An existing app
 ## 7. The two risks I worry about most
 
 **Risk 1: simultaneous bookings / overlap.**
-Two patients may book the same slot at the same moment, and both overlap checks can pass before either insert. A uniqueness constraint on `(doctor, startTime)` is not enough because it misses partial overlaps. The booking transaction takes a pessimistic lock on the doctor's row, so bookings for the same doctor are serialized. Concurrent booking is tested explicitly with two threads.
+Two patients may book the same slot at the same moment, and both overlap checks could pass before either insert if the operations were not serialized. A uniqueness constraint on `(doctor, startTime)` is not enough because it misses partial overlaps. `AppointmentService.book()` now takes a pessimistic-write lock on the doctor before checking and inserting, all in one transaction. `ConcurrentBookingTest` runs two threads with separate JPA contexts against H2 and verifies one booking succeeds while the other sees an overlap. I also temporarily removed the lock: the test failed with two successful bookings, then passed again after restoring the lock. The result has not yet been repeated on PostgreSQL/WildFly.
 
-**Risk 2: PostgreSQL deployment on a clean server.**
-The application may work in development (H2) but fail on a clean server because of datasource configuration, a missing PostgreSQL driver, environment variables or schema differences. The production deployment is tested separately on a clean WildFly with PostgreSQL and documented so another person can reproduce it.
+**Risk 2: PostgreSQL deployment on the durable target server.**
+The application may work locally but fail on the instructor's or production server because of datasource settings, driver deployment, credentials, TLS or schema drift. A local integration has now succeeded: the PostgreSQL 17.9 script and JPA/JPQL test passed; pgJDBC and `ClinicDS` worked in an isolated WildFly 42 base; and the `prod` WAR started under JDK 25 with Hibernate `validate`. The test used a disposable loopback-only database and does not configure the durable target. The earlier `XNIO001001: No XNIO provider found` was not reproduced. Production credentials, HTTPS, backup/restore, JDK 21 comparison and PostgreSQL concurrency validation remain open; record them after testing the target environment.

@@ -1,0 +1,77 @@
+### Clinic Booking REST smoke requests for the VS Code REST Client extension.
+### Copy http-client.env.json.example to http-client.env.json and adjust the date/doctor
+### to a real availability period in the running dev database before booking.
+
+### Public doctor catalogue
+# @name doctors
+GET {{baseUrl}}/doctors
+Accept: application/json
+
+### Public open slots for the selected doctor/date
+# @name slots
+GET {{baseUrl}}/doctors/{{doctorId}}/slots?date={{appointmentDate}}
+Accept: application/json
+
+### Bootstrap an anonymous session and its CSRF token before login
+# @name anonymousCsrf
+GET {{baseUrl}}/csrf
+Accept: application/json
+
+### Optional anonymous ownership check. Use a fresh cookie jar to expect 401.
+GET {{baseUrl}}/doctors/{{doctorId}}/schedule?date={{appointmentDate}}
+Accept: application/json
+
+### Staff login reuses AuthService and rotates both session ID and CSRF token
+# @name login
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+X-CSRF-Token: {{anonymousCsrf.response.body.token}}
+
+{
+  "email": "{{receptionEmail}}",
+  "password": "{{receptionPassword}}"
+}
+
+### Reception can read the requested doctor's schedule after login
+# @name schedule
+GET {{baseUrl}}/doctors/{{doctorId}}/schedule?date={{appointmentDate}}
+Accept: application/json
+
+### A reception booking uses the shared transactional AppointmentService
+# @name booking
+POST {{baseUrl}}/appointments
+Content-Type: application/json
+X-CSRF-Token: {{login.response.body.csrfToken}}
+
+{
+  "doctorId": {{doctorId}},
+  "date": "{{appointmentDate}}",
+  "start": "09:00",
+  "patientName": "HTTP smoke patient",
+  "patientPhone": "",
+  "patientEmail": ""
+}
+
+### Expected conflict example: use a second request for a slot already booked above
+POST {{baseUrl}}/appointments
+Content-Type: application/json
+X-CSRF-Token: {{login.response.body.csrfToken}}
+
+{
+  "doctorId": {{doctorId}},
+  "date": "{{appointmentDate}}",
+  "start": "09:00",
+  "patientName": "Second HTTP smoke patient"
+}
+
+### Anonymous-style cancellation by bearer code; CSRF still protects the browser session
+# @name cancellation
+DELETE {{baseUrl}}/appointments/{{booking.response.body.code}}
+X-CSRF-Token: {{login.response.body.csrfToken}}
+
+### Expected 403 example: remove/replace the CSRF header to verify the servlet filter rejects a write
+DELETE {{baseUrl}}/appointments/{{booking.response.body.code}}
+
+### End the staff session using the rotated login token
+POST {{baseUrl}}/auth/logout
+X-CSRF-Token: {{login.response.body.csrfToken}}
