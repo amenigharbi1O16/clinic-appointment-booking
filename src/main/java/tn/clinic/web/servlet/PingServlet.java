@@ -8,6 +8,7 @@ import java.io.IOException;
 
 @WebServlet("/ping")
 public class PingServlet extends HttpServlet {
+    /** Returns a plain-text liveness response used to check the deployed web context. */
     @Override
     protected void doGet(HttpServletRequest req, HttpServletResponse resp) throws IOException {
         resp.setContentType("text/plain;charset=UTF-8");

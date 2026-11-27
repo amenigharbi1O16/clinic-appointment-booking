@@ -1,0 +1,111 @@
+﻿<?xml version="1.0" encoding="UTF-8"?>
+
+<web-app xmlns="https://jakarta.ee/xml/ns/jakartaee"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="https://jakarta.ee/xml/ns/jakartaee
+         https://jakarta.ee/xml/ns/jakartaee/web-app_6_1.xsd"
+         version="6.1">
+
+    <!--
+        ============================================================
+        MISSION
+        ============================================================
+
+        web.xml configure le comportement général de l'application
+        web Jakarta EE.
+
+        Il définit notamment :
+        - session ;
+        - cookie ;
+        - page d'accueil ;
+        - pages d'erreur.
+    -->
+
+    <session-config>
+
+        <!--
+            Session expirée après 30 minutes d'inactivité.
+        -->
+        <session-timeout>30</session-timeout>
+
+        <cookie-config>
+
+            <!--
+                Empêche JavaScript d'accéder directement
+                au cookie de session.
+            -->
+            <http-only>true</http-only>
+            <!-- Maven sets this off for local HTTP and on for the HTTPS production profile. -->
+            <secure>@clinic.cookie.secure@</secure>
+
+        </cookie-config>
+
+    </session-config>
+
+    <!-- Filter order is intentional: decode first, then authorize, then validate POST tokens. -->
+    <filter>
+        <filter-name>encodingFilter</filter-name>
+        <filter-class>tn.clinic.web.filter.EncodingFilter</filter-class>
+    </filter>
+    <filter-mapping><filter-name>encodingFilter</filter-name><url-pattern>/*</url-pattern></filter-mapping>
+    <filter>
+        <filter-name>securityFilter</filter-name>
+        <filter-class>tn.clinic.web.filter.SecurityFilter</filter-class>
+    </filter>
+    <filter-mapping><filter-name>securityFilter</filter-name><url-pattern>/*</url-pattern></filter-mapping>
+    <filter>
+        <filter-name>csrfFilter</filter-name>
+        <filter-class>tn.clinic.web.filter.CsrfFilter</filter-class>
+    </filter>
+    <filter-mapping><filter-name>csrfFilter</filter-name><url-pattern>/*</url-pattern></filter-mapping>
+
+    <!--
+        URL appelée lorsque l'utilisateur arrive
+        sur la racine de l'application.
+    -->
+    <welcome-file-list>
+
+        <welcome-file>login</welcome-file>
+
+    </welcome-file-list>
+
+    <!--
+        Page 403.
+    -->
+    <error-page>
+
+        <error-code>403</error-code>
+
+        <location>
+            /WEB-INF/views/error/403.jsp
+        </location>
+
+    </error-page>
+
+    <!--
+        Page 404.
+    -->
+    <error-page>
+
+        <error-code>404</error-code>
+
+        <location>
+            /WEB-INF/views/error/404.jsp
+        </location>
+
+    </error-page>
+
+    <!--
+        Page 500.
+    -->
+    <error-page>
+
+        <error-code>500</error-code>
+
+        <location>
+            /WEB-INF/views/error/500.jsp
+        </location>
+
+    </error-page>
+
+</web-app>

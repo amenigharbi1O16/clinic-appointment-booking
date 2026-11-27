@@ -1,0 +1,128 @@
+package tn.clinic.web.servlet;
+
+import jakarta.inject.Inject;
+import jakarta.servlet.ServletException;
+import jakarta.servlet.annotation.WebServlet;
+import jakarta.servlet.http.HttpServlet;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import tn.clinic.domain.AppointmentRequest;
+import tn.clinic.domain.AvailableSlot;
+import tn.clinic.security.Actor;
+import tn.clinic.service.AppointmentService;
+import tn.clinic.service.BookingDraft;
+import tn.clinic.service.DoctorService;
+import tn.clinic.service.SlotService;
+import tn.clinic.web.util.CsrfTokens;
+import tn.clinic.web.util.Flash;
+import tn.clinic.web.util.Forms;
+import tn.clinic.web.util.WebErrors;
+
+import java.io.IOException;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.util.HashMap;
+
+/** Coordinates the form pages while the service revalidates every submitted slot. */
+@WebServlet("/book")
+public class BookingServlet extends HttpServlet {
+
+    @Inject private BookingDraft bookingDraft;
+    @Inject private SlotService slotService;
+    @Inject private DoctorService doctorService;
+    @Inject private AppointmentService appointmentService;
+
+    /** Starts a session draft only when the requested time is still in the open-slot list. */
+    @Override
+    protected void doGet(HttpServletRequest request, HttpServletResponse response)
+            throws ServletException, IOException {
+        var errors = new HashMap<String, String>();
+        Long doctorId = Forms.positiveLong(request, "doctorId", "doctor", errors);
+        LocalDate date = parseDate(request.getParameter("date"));
+        LocalDateTime start = parseDateTime(request.getParameter("start"));
+        if (doctorId == null || date == null || start == null) {
+            response.sendRedirect(request.getContextPath() + "/doctors");
+            return;
+        }
+        boolean stillOpen;
+        try {
+            stillOpen = slotService.findOpenSlots(doctorId, date).stream()
+                    .map(AvailableSlot::startTime).anyMatch(start::equals);
+        } catch (RuntimeException unavailable) {
+            response.sendRedirect(request.getContextPath() + "/slots?doctorId=" + doctorId + "&date=" + date);
+            return;
+        }
+        if (!stillOpen) {
+            response.sendRedirect(request.getContextPath() + "/slots?doctorId=" + doctorId + "&date=" + date);
+            return;
+        }
+        bookingDraft.selectSlot(doctorId, date, start);
+        request.setAttribute("draft", bookingDraft);
+        request.setAttribute("doctor", doctorService.findPublicDoctors().stream()
+                .filter(item -> item.id().equals(doctorId)).findFirst().orElse(null));
+        request.setAttribute("csrfToken", CsrfTokens.ensureToken(request));
+        request.getRequestDispatcher("/WEB-INF/views/book.jsp").forward(request, response);
+    }
+
+    /** Validates patient details, reserves through the transactional service, then redirects. */
+    @Override
+    protected void doPost(HttpServletRequest request, HttpServletResponse response)
+            throws ServletException, IOException {
+        request.setCharacterEncoding("UTF-8");
+        var errors = new HashMap<String, String>();
+        String name = Forms.required(request, "patientName", "Patient name", errors);
+        String phone = request.getParameter("patientPhone");
+        String email = request.getParameter("patientEmail");
+        if (phone != null && phone.trim().length() > 40) errors.put("patientPhone", "Phone number must be at most 40 characters.");
+        if (email != null && !email.isBlank()
+                && (!email.contains("@") || email.length() > 254)) errors.put("patientEmail", "Enter a valid email address.");
+        if (name.length() > 120) errors.put("patientName", "Patient name must be at most 120 characters.");
+        bookingDraft.setPatientDetails(name, phone, email);
+        if (bookingDraft.getDoctorId() == null || bookingDraft.getStartTime() == null) {
+            errors.put("booking", "Your booking draft expired. Select a time again.");
+        }
+        if (!errors.isEmpty()) {
+            showForm(request, response, errors, HttpServletResponse.SC_BAD_REQUEST);
+            return;
+        }
+        try {
+            Object candidate = request.getSession(false) == null ? null
+                    : request.getSession(false).getAttribute("actor");
+            Actor actor = candidate instanceof Actor value ? value : null;
+            var confirmation = appointmentService.book(actor, new AppointmentRequest(
+                    bookingDraft.getDoctorId(), bookingDraft.getStartTime(), name, phone, email));
+            bookingDraft.clear();
+            Flash.put(request, "bookingConfirmation", confirmation);
+            response.sendRedirect(request.getContextPath() + "/book/done");
+        } catch (RuntimeException failure) {
+            request.setAttribute("error", WebErrors.message(failure));
+            showForm(request, response, errors, WebErrors.status(failure));
+        }
+    }
+
+    /** Rebuilds safe display data and forwards the same form with field and business errors. */
+    private void showForm(HttpServletRequest request, HttpServletResponse response,
+                          HashMap<String, String> errors, int status)
+            throws ServletException, IOException {
+        response.setStatus(status);
+        Long doctorId = bookingDraft.getDoctorId();
+        request.setAttribute("draft", bookingDraft);
+        request.setAttribute("doctor", doctorService.findPublicDoctors().stream()
+                .filter(item -> item.id().equals(doctorId)).findFirst().orElse(null));
+        request.setAttribute("errors", errors);
+        request.setAttribute("csrfToken", CsrfTokens.ensureToken(request));
+        request.getRequestDispatcher("/WEB-INF/views/book.jsp").forward(request, response);
+    }
+
+    /** Parses a form date without letting malformed input escape as a server error. */
+    private LocalDate parseDate(String value) {
+        try { return LocalDate.parse(value == null ? "" : value); }
+        catch (RuntimeException exception) { return null; }
+    }
+
+    /** Parses the exact local start value displayed by the slot picker. */
+    private LocalDateTime parseDateTime(String value) {
+        try { return LocalDateTime.parse(value == null ? "" : value); }
+        catch (RuntimeException exception) { return null; }
+    }
+}

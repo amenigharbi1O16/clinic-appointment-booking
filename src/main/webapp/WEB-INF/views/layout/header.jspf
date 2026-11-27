@@ -1,0 +1,24 @@
+<header>
+    <a href="${pageContext.request.contextPath}/login">Clinic Appointment Booking</a>
+    <c:if test="${not empty sessionScope.userId}">
+        <span>
+            Signed in: <strong><c:out value="${sessionScope.fullName}" /></strong>
+            (<c:out value="${sessionScope.role}" />)
+        </span>
+        <form method="post" action="${pageContext.request.contextPath}/logout">
+            <input type="hidden" name="_csrf" value="${csrfToken}">
+            <button type="submit">Sign out</button>
+        </form>
+    </c:if>
+</header>
+<nav>
+    <a href="${pageContext.request.contextPath}/doctors">Doctors</a>
+    · <a href="${pageContext.request.contextPath}/specialties">Specialties</a>
+    <c:if test="${sessionScope.role eq 'DOCTOR'}">
+        · <a href="${pageContext.request.contextPath}/doctor/schedule">My schedule</a>
+        · <a href="${pageContext.request.contextPath}/doctor/availability">Availability</a>
+    </c:if>
+    <c:if test="${sessionScope.role eq 'RECEPTION'}">
+        · <a href="${pageContext.request.contextPath}/reception/home">Reception</a>
+    </c:if>
+</nav>
