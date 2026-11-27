@@ -1,41 +1,355 @@
-<?xml version="1.0" encoding="UTF-8"?>
+﻿<?xml version="1.0" encoding="UTF-8"?>
 <project xmlns="http://maven.apache.org/POM/4.0.0"
          xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
-         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0
+         https://maven.apache.org/xsd/maven-4.0.0.xsd">
+
     <modelVersion>4.0.0</modelVersion>
 
     <groupId>tn.clinic</groupId>
     <artifactId>clinic-booking</artifactId>
     <version>1.0-SNAPSHOT</version>
     <packaging>war</packaging>
+
     <name>Clinic Appointment Booking</name>
 
+    <!--
+        ============================================================
+        MISSION DU POM
+        ============================================================
+
+        pom.xml décrit la construction Maven du projet.
+
+        Il définit :
+        - l'identité du projet ;
+        - la version Java ;
+        - Jakarta EE ;
+        - BCrypt ;
+        - JSTL ;
+        - les dépendances de test ;
+        - la construction du WAR.
+
+        L'application est destinée à être déployée sur WildFly.
+    -->
+
     <properties>
+
+        <!--
+            Version Java utilisée pour compiler le projet.
+        -->
         <maven.compiler.release>21</maven.compiler.release>
+
+        <!--
+            Encodage UTF-8 de tous les fichiers du projet.
+        -->
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+
+        <!--
+            Jakarta EE 11 est fourni par WildFly.
+            La dépendance est donc déclarée avec scope provided.
+        -->
         <jakarta.ee.version>11.0.0</jakarta.ee.version>
+
+        <!--
+            Version de BCrypt utilisée pour le hash des mots de passe.
+        -->
+        <jbcrypt.version>0.4</jbcrypt.version>
+
+        <!--
+            JSTL API utilisée par les JSP.
+        -->
+        <jstl.version>3.0.1</jstl.version>
+
+        <!--
+            Version de JUnit.
+        -->
+        <junit.version>5.11.4</junit.version>
+
+        <!--
+            Version Mockito.
+        -->
+        <mockito.version>5.15.2</mockito.version>
+
+        <!-- Keep provider-based tests aligned with the Hibernate version in WildFly. -->
+        <hibernate.version>7.4.13.Final</hibernate.version>
+        <yasson.version>3.0.5</yasson.version>
+        <parsson.version>1.1.9</parsson.version>
+        <jersey.version>4.0.3</jersey.version>
+        <!-- Test-only driver for the opt-in PostgreSQL schema/query integration check. -->
+        <postgresql.version>42.7.14</postgresql.version>
+
     </properties>
 
     <dependencies>
+
+        <!--
+            ========================================================
+            JAKARTA EE
+            ========================================================
+
+            WildFly fournit Jakarta EE à l'exécution.
+            Maven en a seulement besoin pour compiler.
+        -->
         <dependency>
             <groupId>jakarta.platform</groupId>
             <artifactId>jakarta.jakartaee-api</artifactId>
             <version>${jakarta.ee.version}</version>
             <scope>provided</scope>
         </dependency>
+
+        <!--
+            ========================================================
+            BCRYPT
+            ========================================================
+
+            Utilisé pour :
+            - créer le hash d'un mot de passe ;
+            - vérifier un mot de passe lors du login.
+
+            Le mot de passe clair ne doit jamais être enregistré
+            dans la base.
+        -->
+        <dependency>
+            <groupId>org.mindrot</groupId>
+            <artifactId>jbcrypt</artifactId>
+            <version>${jbcrypt.version}</version>
+        </dependency>
+
+        <!--
+            ========================================================
+            JSTL
+            ========================================================
+
+            Permet aux JSP d'utiliser :
+            - c:forEach ;
+            - c:if ;
+            - etc.
+
+            Cela permet d'éviter les scriptlets Java dans les JSP.
+        -->
+        <dependency>
+            <groupId>jakarta.servlet.jsp.jstl</groupId>
+            <artifactId>jakarta.servlet.jsp.jstl-api</artifactId>
+            <version>${jstl.version}</version>
+            <!-- The application server supplies Servlet and EL APIs. The JSTL API POM
+                 declares them with compile scope, so prevent them entering WEB-INF/lib. -->
+            <exclusions>
+                <exclusion>
+                    <groupId>jakarta.servlet</groupId>
+                    <artifactId>jakarta.servlet-api</artifactId>
+                </exclusion>
+                <exclusion>
+                    <groupId>jakarta.el</groupId>
+                    <artifactId>jakarta.el-api</artifactId>
+                </exclusion>
+            </exclusions>
+        </dependency>
+
+        <dependency>
+            <groupId>org.glassfish.web</groupId>
+            <artifactId>jakarta.servlet.jsp.jstl</artifactId>
+            <version>${jstl.version}</version>
+        </dependency>
+
+        <!--
+            ========================================================
+            TESTS
+            ========================================================
+        -->
+
+        <dependency>
+            <groupId>org.junit.jupiter</groupId>
+            <artifactId>junit-jupiter</artifactId>
+            <version>${junit.version}</version>
+            <scope>test</scope>
+        </dependency>
+
+        <dependency>
+            <groupId>org.mockito</groupId>
+            <artifactId>mockito-subclass</artifactId>
+            <version>${mockito.version}</version>
+            <scope>test</scope>
+        </dependency>
+
+        <dependency>
+            <groupId>com.h2database</groupId>
+            <artifactId>h2</artifactId>
+            <version>2.3.232</version>
+            <scope>test</scope>
+        </dependency>
+
+        <!--
+            Test scope keeps the PostgreSQL driver out of the WAR.
+            Production WildFly installs the driver as a server module and supplies ClinicDS.
+        -->
+        <dependency>
+            <groupId>org.postgresql</groupId>
+            <artifactId>postgresql</artifactId>
+            <version>${postgresql.version}</version>
+            <scope>test</scope>
+        </dependency>
+
+        <!-- Test-only provider; WildFly supplies Hibernate to the deployed WAR. -->
+        <dependency>
+            <groupId>org.hibernate.orm</groupId>
+            <artifactId>hibernate-core</artifactId>
+            <version>${hibernate.version}</version>
+            <scope>test</scope>
+        </dependency>
+
+        <!-- Match the JSON-B / JSON-P providers available in the local WildFly runtime.
+             Hibernate probes JSON-B during bootstrap even though these entities have no JSON fields. -->
+        <dependency>
+            <groupId>org.eclipse.yasson</groupId>
+            <artifactId>yasson</artifactId>
+            <version>${yasson.version}</version>
+            <scope>test</scope>
+        </dependency>
+
+        <dependency>
+            <groupId>org.eclipse.parsson</groupId>
+            <artifactId>parsson</artifactId>
+            <version>${parsson.version}</version>
+            <scope>test</scope>
+        </dependency>
+
+        <!-- Real HTTP/JAX-RS integration tests; the deployed WAR still uses WildFly's RESTEasy. -->
+        <dependency>
+            <groupId>org.glassfish.jersey.containers</groupId>
+            <artifactId>jersey-container-grizzly2-http</artifactId>
+            <version>${jersey.version}</version>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.glassfish.jersey.inject</groupId>
+            <artifactId>jersey-hk2</artifactId>
+            <version>${jersey.version}</version>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.glassfish.jersey.media</groupId>
+            <artifactId>jersey-media-json-binding</artifactId>
+            <version>${jersey.version}</version>
+            <scope>test</scope>
+        </dependency>
+
     </dependencies>
 
     <build>
+
+        <!-- Filter only runtime configuration files using the selected profile. -->
+        <resources>
+            <resource>
+                <directory>src/main/resources</directory>
+                <filtering>true</filtering>
+                <includes>
+                    <include>META-INF/persistence.xml</include>
+                    <include>clinic.properties</include>
+                </includes>
+            </resource>
+            <resource>
+                <directory>src/main/resources</directory>
+                <filtering>false</filtering>
+                <excludes>
+                    <exclude>META-INF/persistence.xml</exclude>
+                    <exclude>clinic.properties</exclude>
+                </excludes>
+            </resource>
+        </resources>
+
+        <!--
+            Nom final du fichier WAR.
+        -->
         <finalName>clinic-booking</finalName>
+
         <plugins>
+
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-resources-plugin</artifactId>
+                <version>3.3.1</version>
+                <configuration>
+                    <encoding>${project.build.sourceEncoding}</encoding>
+                    <propertiesEncoding>${project.build.sourceEncoding}</propertiesEncoding>
+                </configuration>
+            </plugin>
+
+            <!--
+                Plugin utilisé pour créer le WAR.
+            -->
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-war-plugin</artifactId>
                 <version>3.4.0</version>
+
                 <configuration>
                     <failOnMissingWebXml>false</failOnMissingWebXml>
+                    <webResources>
+                        <resource>
+                            <directory>src/main/webapp</directory>
+                            <filtering>true</filtering>
+                            <includes>
+                                <include>WEB-INF/web.xml</include>
+                            </includes>
+                        </resource>
+                    </webResources>
                 </configuration>
             </plugin>
+
+            <!--
+                Plugin de compilation Java.
+            -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-compiler-plugin</artifactId>
+                <version>3.13.0</version>
+
+                <configuration>
+                    <release>21</release>
+                    <encoding>UTF-8</encoding>
+                </configuration>
+            </plugin>
+
+            <!--
+                Plugin de lancement des tests JUnit 5.
+            -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-surefire-plugin</artifactId>
+                <version>3.2.5</version>
+            </plugin>
+
         </plugins>
+
     </build>
+
+    <profiles>
+        <profile>
+            <id>dev</id>
+            <activation>
+                <activeByDefault>true</activeByDefault>
+            </activation>
+            <properties>
+                <clinic.datasource>java:jboss/datasources/ExampleDS</clinic.datasource>
+                <clinic.schema.action>drop-and-create</clinic.schema.action>
+                <clinic.sql.show>true</clinic.sql.show>
+                <clinic.seed.enabled>true</clinic.seed.enabled>
+                <clinic.demo.visible>true</clinic.demo.visible>
+                <clinic.cookie.secure>false</clinic.cookie.secure>
+            </properties>
+        </profile>
+        <!-- This profile selects the JNDI binding; WildFly's PostgreSQL driver and datasource must be configured externally as tracked in PRODUCTION_CHECKLIST.md. -->
+        <profile>
+            <id>prod</id>
+            <properties>
+                <clinic.datasource>java:/jboss/datasources/ClinicDS</clinic.datasource>
+                <clinic.schema.action>validate</clinic.schema.action>
+                <clinic.sql.show>false</clinic.sql.show>
+                <clinic.seed.enabled>false</clinic.seed.enabled>
+                <clinic.demo.visible>false</clinic.demo.visible>
+                <clinic.cookie.secure>true</clinic.cookie.secure>
+            </properties>
+        </profile>
+    </profiles>
+
 </project>

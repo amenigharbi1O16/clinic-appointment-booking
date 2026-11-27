@@ -23,7 +23,12 @@ Thumbs.db
 # Environment files
 .env
 .env.*
+http/http-client.env.json
+http/http-client.private.env.json
 
 # Credentials and secrets
 credentials
 credentials.*
+
+# Step 9 export submitted outside the Git source repository
+/output/pdf/

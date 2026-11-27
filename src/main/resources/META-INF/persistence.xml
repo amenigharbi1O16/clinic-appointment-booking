@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<persistence xmlns="https://jakarta.ee/xml/ns/persistence"
+             xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+             xsi:schemaLocation="https://jakarta.ee/xml/ns/persistence
+             https://jakarta.ee/xml/ns/persistence/persistence_3_2.xsd"
+             version="3.2">
+
+    <!--
+        ============================================================
+        MISSION DU FICHIER
+        ============================================================
+
+        persistence.xml configure JPA.
+
+        Il indique à Jakarta Persistence :
+        - le nom de la persistence unit ;
+        - le type de transaction ;
+        - la datasource utilisée ;
+        - la stratégie de création des tables ;
+        - les options Hibernate.
+    -->
+
+    <persistence-unit name="clinicPU"
+                      transaction-type="JTA">
+
+        <!--
+            Datasource H2 fournie par WildFly en développement.
+        -->
+        <jta-data-source>@clinic.datasource@</jta-data-source>
+
+        <!-- All five current JPA entities; AppointmentStatus is an enum, not an entity. -->
+        <class>tn.clinic.model.User</class>
+        <class>tn.clinic.model.Doctor</class>
+        <class>tn.clinic.model.Specialty</class>
+        <class>tn.clinic.model.AvailabilitySlot</class>
+        <class>tn.clinic.model.Appointment</class>
+
+        <properties>
+
+            <!--
+            Valeur fournie par le profil Maven : dev recrée le schéma,
+            tandis que prod utilise validate et ne modifie pas le schéma.
+            -->
+            <property name="jakarta.persistence.schema-generation.database.action"
+                      value="@clinic.schema.action@"/>
+
+            <!--
+                Le profil dev active les logs SQL pour apprendre et diagnostiquer;
+                le profil prod les désactive pour éviter ces logs en exploitation.
+            -->
+            <property name="hibernate.show_sql"
+                      value="@clinic.sql.show@"/>
+
+            <!--
+                Rend les requêtes SQL plus lisibles.
+            -->
+            <property name="hibernate.format_sql"
+                      value="true"/>
+
+        </properties>
+
+    </persistence-unit>
+
+</persistence>

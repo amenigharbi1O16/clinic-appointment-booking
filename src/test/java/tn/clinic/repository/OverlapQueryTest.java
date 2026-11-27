@@ -1,0 +1,58 @@
+package tn.clinic.repository;
+
+import org.junit.jupiter.api.Test;
+import tn.clinic.model.Appointment;
+import tn.clinic.model.AppointmentStatus;
+import tn.clinic.model.Doctor;
+
+import java.time.LocalDateTime;
+import java.util.UUID;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+
+/** Required real-query H2 integration test for appointment overlap semantics. */
+class OverlapQueryTest extends JpaRepositoryIntegrationTestSupport {
+
+    @Test
+    void countsOnlyBookedOverlapsUsingHalfOpenBoundaries() {
+        AppointmentRepository repository = injectEntityManager(new AppointmentRepository());
+        Doctor doctor = persistDoctorGraph();
+
+        repository.save(appointment(
+                doctor, "booked-" + UUID.randomUUID(), time(9, 0), time(10, 0),
+                AppointmentStatus.BOOKED, true));
+        repository.save(appointment(
+                doctor, "cancelled-" + UUID.randomUUID(), time(10, 15), time(10, 45),
+                AppointmentStatus.CANCELLED, false));
+        entityManager.flush();
+
+        assertEquals(1, repository.countOverlapping(doctor.getId(), time(9, 30), time(10, 30)),
+                "A flagged BOOKED appointment still blocks the overlapping interval");
+        assertEquals(0, repository.countOverlapping(doctor.getId(), time(10, 0), time(11, 0)),
+                "An adjacent appointment is not an overlap, and CANCELLED does not block");
+        assertEquals(0, repository.countOverlapping(doctor.getId(), time(8, 0), time(9, 0)),
+                "An interval ending at the appointment start is adjacent, not overlapping");
+    }
+
+    private Appointment appointment(
+            Doctor doctor,
+            String code,
+            LocalDateTime start,
+            LocalDateTime end,
+            AppointmentStatus status,
+            boolean receptionActionRequired) {
+        Appointment appointment = new Appointment();
+        appointment.setDoctor(doctor);
+        appointment.setCode(code);
+        appointment.setStartTime(start);
+        appointment.setEndTime(end);
+        appointment.setCreatedAt(LocalDateTime.of(2030, 4, 1, 12, 0));
+        appointment.setStatus(status);
+        appointment.setReceptionActionRequired(receptionActionRequired);
+        return appointment;
+    }
+
+    private LocalDateTime time(int hour, int minute) {
+        return LocalDateTime.of(2030, 4, 3, hour, minute);
+    }
+}
