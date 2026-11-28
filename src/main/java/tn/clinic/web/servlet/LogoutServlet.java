@@ -8,7 +8,13 @@ import tn.clinic.web.util.StaffSessions;
 
 import java.io.IOException;
 
-/** Invalidates the current session and redirects to the login page. */
+/**
+ * Terminates authenticated staff sessions safely on POST requests.
+ *
+ * <p><b>MISSION:</b> Invalidate the HTTP session, actor identity, CSRF token, and drafts.<br>
+ * <b>Flow:</b> POST passes {@link CsrfFilter} and {@link SecurityFilter} -> calls
+ * {@link StaffSessions#invalidate} -> 302 redirect to {@code /login}.</p>
+ */
 @WebServlet("/logout")
 public class LogoutServlet extends HttpServlet {
 

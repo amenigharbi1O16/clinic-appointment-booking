@@ -8,8 +8,12 @@ import java.time.ZoneId;
 import java.util.Objects;
 
 /**
- * Shared clinic time and lock settings. This bean has no per-user mutable state.
- * Tests can construct it with a fixed Clock so time-based rules are deterministic.
+ * Centralizes clinic timezone, injectable clock, and pessimistic lock timeout settings.
+ *
+ * <p><b>MISSION:</b> Ensure deterministic {@code Africa/Tunis} temporal logic across booking,
+ * slot computation, and cancellation cutoffs in both production and unit tests.<br>
+ * <b>Flow:</b> Injected as {@code @Singleton} into services to supply {@code now()}, {@code zoneId()},
+ * and {@code doctorLockTimeoutMillis()}.</p>
  */
 @Singleton
 public class ClinicConfig {

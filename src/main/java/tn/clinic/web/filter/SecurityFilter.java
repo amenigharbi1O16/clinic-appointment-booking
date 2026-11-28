@@ -16,7 +16,20 @@ import tn.clinic.service.UserService;
 
 import java.io.IOException;
 
-/** First web authorization barrier for doctor and reception URLs; services repeat the checks. */
+/**
+ * ============================================================
+ * MISSION
+ * ============================================================
+ *
+ * First web authorization barrier guarding protected /doctor/* and /reception/* routes
+ * (as well as /logout). Normalizes servletPath + pathInfo to defeat URI matrix-parameter
+ * traversal (;jsessionid=...), revalidates active status via UserService.isActiveActor(),
+ * and enforces strict role isolation (DOCTOR vs RECEPTION) before forwarding to Servlets.
+ * Services independently repeat role and object-ownership verification as defense in depth.
+ *
+ * Flow:
+ *   HTTP Request -> EncodingFilter -> SecurityFilter (path + Actor + Role check) -> CsrfFilter -> Servlet
+ */
 public class SecurityFilter implements Filter {
 
     @Inject
@@ -33,7 +46,7 @@ public class SecurityFilter implements Filter {
             throws IOException, ServletException {
         HttpServletRequest httpRequest = (HttpServletRequest) request;
         HttpServletResponse httpResponse = (HttpServletResponse) response;
-        String path = httpRequest.getRequestURI().substring(httpRequest.getContextPath().length());
+        String path = resolveApplicationPath(httpRequest);
         Role requiredRole = requiredRole(path);
         boolean logout = "/logout".equals(path);
         if (requiredRole == null && !logout) {
@@ -58,12 +71,31 @@ public class SecurityFilter implements Filter {
         chain.doFilter(request, response);
     }
 
+    /** Resolves a normalized application-relative path so matrix parameters cannot bypass prefix checks. */
+    private String resolveApplicationPath(HttpServletRequest request) {
+        String servletPath = request.getServletPath();
+        String pathInfo = request.getPathInfo();
+        if (servletPath != null) {
+            return pathInfo == null ? servletPath : servletPath + pathInfo;
+        }
+        String uri = request.getRequestURI();
+        String contextPath = request.getContextPath();
+        if (uri == null) {
+            return "";
+        }
+        String relative = contextPath != null && uri.startsWith(contextPath)
+                ? uri.substring(contextPath.length())
+                : uri;
+        int matrixStart = relative.indexOf(';');
+        return matrixStart >= 0 ? relative.substring(0, matrixStart) : relative;
+    }
+
     /** Maps the protected web prefixes to the role required by their screen. */
     private Role requiredRole(String path) {
-        if (path.startsWith("/doctor/")) {
+        if ("/doctor".equals(path) || path.startsWith("/doctor/")) {
             return Role.DOCTOR;
         }
-        if (path.startsWith("/reception/")) {
+        if ("/reception".equals(path) || path.startsWith("/reception/")) {
             return Role.RECEPTION;
         }
         return null;

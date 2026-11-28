@@ -62,6 +62,14 @@ public class Appointment {
     @Column(name = "reception_action_required", nullable = false)
     private boolean receptionActionRequired;
 
+    /**
+     * When Reception reschedules this appointment, links to the newly created replacement
+     * BOOKED appointment so staff and patients can trace the updated visit directly.
+     */
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "rescheduled_to_id")
+    private Appointment rescheduledTo;
+
     /** Required by JPA. */
     public Appointment() {
     }
@@ -181,8 +189,18 @@ public class Appointment {
         return receptionActionRequired;
     }
 
-    /** Sets the follow-up flag without cancelling or deleting the patient's booking. */
+    /** Sets the follow-up flag when an appointment enters RECEPTION_ACTION_REQUIRED. */
     public void setReceptionActionRequired(boolean receptionActionRequired) {
         this.receptionActionRequired = receptionActionRequired;
+    }
+
+    /** Returns the replacement appointment created when this record was rescheduled, or null. */
+    public Appointment getRescheduledTo() {
+        return rescheduledTo;
+    }
+
+    /** Links this superseded appointment directly to its newly booked replacement record. */
+    public void setRescheduledTo(Appointment rescheduledTo) {
+        this.rescheduledTo = rescheduledTo;
     }
 }

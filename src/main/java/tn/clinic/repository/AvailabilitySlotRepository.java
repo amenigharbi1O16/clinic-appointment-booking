@@ -8,7 +8,14 @@ import tn.clinic.model.AvailabilitySlot;
 import java.time.LocalDateTime;
 import java.util.List;
 
-/** JPA queries for a doctor's declared availability periods. */
+/**
+ * Repository encapsulating all JPA queries for a doctor's declared availability windows.
+ *
+ * <p><b>MISSION:</b> Isolate {@link EntityManager} operations for {@link AvailabilitySlot} reads,
+ * half-open interval coverage checks, overlap detection, and deletions.<br>
+ * <b>Flow:</b> Called exclusively by {@link tn.clinic.service.AvailabilityService},
+ * {@link tn.clinic.service.SlotService}, and {@link tn.clinic.service.AppointmentService}.</p>
+ */
 @ApplicationScoped
 public class AvailabilitySlotRepository {
 
@@ -94,5 +101,36 @@ public class AvailabilitySlotRepository {
                 .setParameter("endTime", endTime)
                 .getSingleResult();
         return count > 0;
+    }
+
+    /** Counts declared availability periods that end in the future for one doctor. */
+    public long countActiveFrom(Long doctorId, LocalDateTime now) {
+        return entityManager.createQuery(
+                        """
+                        SELECT COUNT(s) FROM AvailabilitySlot s
+                        WHERE s.doctor.id = :doctorId
+                        AND s.endTime > :now
+                        """,
+                        Long.class
+                )
+                .setParameter("doctorId", doctorId)
+                .setParameter("now", now)
+                .getSingleResult();
+    }
+
+    /** Lists declared availability periods that end in the future, ordered chronologically. */
+    public List<AvailabilitySlot> findUpcomingByDoctor(Long doctorId, LocalDateTime now) {
+        return entityManager.createQuery(
+                        """
+                        SELECT s FROM AvailabilitySlot s
+                        WHERE s.doctor.id = :doctorId
+                        AND s.endTime > :now
+                        ORDER BY s.startTime
+                        """,
+                        AvailabilitySlot.class
+                )
+                .setParameter("doctorId", doctorId)
+                .setParameter("now", now)
+                .getResultList();
     }
 }

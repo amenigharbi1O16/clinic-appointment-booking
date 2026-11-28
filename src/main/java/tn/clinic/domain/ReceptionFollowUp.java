@@ -2,14 +2,28 @@ package tn.clinic.domain;
 
 import java.time.LocalDateTime;
 
-/** Reception-only follow-up row, including its bearer code solely for the protected cancel action. */
-public record ReceptionFollowUp(String code, String doctorName, String patientName, LocalDateTime startTime) {
-    /** JavaBean accessors keep the record readable through the JSP Expression Language resolver. */
+/** Reception-only follow-up row for appointments in RECEPTION_ACTION_REQUIRED awaiting cancel or reschedule. */
+public record ReceptionFollowUp(
+        Long appointmentId,
+        String code,
+        Long doctorId,
+        String doctorName,
+        String specialty,
+        String patientName,
+        String patientPhone,
+        String patientEmail,
+        LocalDateTime startTime,
+        LocalDateTime endTime,
+        boolean doctorActive) {
+    public Long getAppointmentId() { return appointmentId; }
     public String getCode() { return code; }
-    /** Returns the doctor label for the reception dashboard. */
+    public Long getDoctorId() { return doctorId; }
     public String getDoctorName() { return doctorName; }
-    /** Returns the patient's display name. */
+    public String getSpecialty() { return specialty; }
     public String getPatientName() { return patientName; }
-    /** Returns the local clinic start time. */
+    public String getPatientPhone() { return patientPhone; }
+    public String getPatientEmail() { return patientEmail; }
     public LocalDateTime getStartTime() { return startTime; }
+    public LocalDateTime getEndTime() { return endTime; }
+    public boolean isDoctorActive() { return doctorActive; }
 }

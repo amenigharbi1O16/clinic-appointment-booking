@@ -10,7 +10,13 @@ import tn.clinic.web.util.CsrfTokens;
 
 import java.io.IOException;
 
-/** Displays the one-time message created by the public cancellation POST. */
+/**
+ * Displays the one-time confirmation message after public appointment cancellation.
+ *
+ * <p><b>MISSION:</b> Confirm cancellation cleanly via PRG without repeating POST requests.<br>
+ * <b>Flow:</b> GET consumes flash {@code cancelMessage} -> forwards to
+ * {@code /WEB-INF/views/cancel-done.jsp}.</p>
+ */
 @WebServlet("/cancel/done")
 public class CancelDoneServlet extends HttpServlet {
 

@@ -65,16 +65,24 @@ class AppointmentRepositoryIntegrationTest extends JpaRepositoryIntegrationTestS
     }
 
     @Test
-    void activeDayQueryReturnsBookedRowsAndIncludesReceptionFlaggedBookings() {
+    void activeDayQueryReturnsOnlyBookedRowsExcludingCancelledRescheduledAndConflicted() {
         injectEntityManager(repository);
         Doctor doctor = persistDoctorGraph();
         Appointment booked = appointment(
                 doctor, "booked-" + UUID.randomUUID(), time(9, 0), time(9, 30),
-                AppointmentStatus.BOOKED, true);
+                AppointmentStatus.BOOKED, false);
+        Appointment conflict = appointment(
+                doctor, "conflict-" + UUID.randomUUID(), time(9, 30), time(10, 0),
+                AppointmentStatus.RECEPTION_ACTION_REQUIRED, true);
+        Appointment rescheduled = appointment(
+                doctor, "resched-" + UUID.randomUUID(), time(10, 0), time(10, 30),
+                AppointmentStatus.RESCHEDULED, false);
         Appointment cancelled = appointment(
-                doctor, "cancelled-" + UUID.randomUUID(), time(10, 0), time(10, 30),
+                doctor, "cancelled-" + UUID.randomUUID(), time(10, 30), time(11, 0),
                 AppointmentStatus.CANCELLED, false);
         repository.save(booked);
+        repository.save(conflict);
+        repository.save(rescheduled);
         repository.save(cancelled);
         entityManager.flush();
 
@@ -84,7 +92,6 @@ class AppointmentRepositoryIntegrationTest extends JpaRepositoryIntegrationTestS
 
         assertEquals(1, active.size());
         assertEquals(booked.getCode(), active.get(0).getCode());
-        org.junit.jupiter.api.Assertions.assertTrue(active.get(0).isReceptionActionRequired());
     }
 
     @Test
@@ -93,19 +100,72 @@ class AppointmentRepositoryIntegrationTest extends JpaRepositoryIntegrationTestS
         Doctor doctor = persistDoctorGraph();
         Appointment followUp = appointment(
                 doctor, "follow-up-" + UUID.randomUUID(), time(9, 0), time(9, 30),
-                AppointmentStatus.BOOKED, true);
+                AppointmentStatus.RECEPTION_ACTION_REQUIRED, true);
         repository.save(followUp);
         entityManager.flush();
         entityManager.clear();
 
         LocalDateTime beforeAppointments = LocalDateTime.of(2030, 4, 2, 0, 0);
-        var future = repository.findFutureBookedByDoctor(doctor.getId(), beforeAppointments);
+        var availabilityCheck = repository.findFutureForAvailabilityCheck(doctor.getId(), beforeAppointments);
         var receptionFollowUps = repository.findReceptionFollowUps(beforeAppointments);
 
-        assertEquals(1, future.size());
-        assertEquals(doctor.getId(), future.get(0).getDoctor().getId());
+        assertEquals(1, availabilityCheck.size());
+        assertEquals(doctor.getId(), availabilityCheck.get(0).getDoctor().getId());
         assertEquals(1, receptionFollowUps.size());
         assertNotNull(receptionFollowUps.get(0).getDoctor().getUser().getFullName());
+    }
+
+    @Test
+    void criteriaFiltersAndDashboardCountersMatchPersistedData() {
+        injectEntityManager(repository);
+        Doctor doctor = persistDoctorGraph();
+        Appointment bookedMorning = appointment(
+                doctor, "morning-" + UUID.randomUUID(), time(9, 0), time(9, 30),
+                AppointmentStatus.BOOKED, false);
+        bookedMorning.setPatientName("Amira Ben Salem");
+        Appointment conflictFlagged = appointment(
+                doctor, "flagged-" + UUID.randomUUID(), time(11, 0), time(11, 30),
+                AppointmentStatus.RECEPTION_ACTION_REQUIRED, true);
+        conflictFlagged.setPatientName("Karim Trabelsi");
+        Appointment rescheduled = appointment(
+                doctor, "resched-" + UUID.randomUUID(), time(13, 0), time(13, 30),
+                AppointmentStatus.RESCHEDULED, false);
+        rescheduled.setPatientName("Nadia Gharbi");
+        Appointment cancelled = appointment(
+                doctor, "cancel-" + UUID.randomUUID(), time(14, 0), time(14, 30),
+                AppointmentStatus.CANCELLED, false);
+        cancelled.setPatientName("Sonia Khelifi");
+        repository.save(bookedMorning);
+        repository.save(conflictFlagged);
+        repository.save(rescheduled);
+        repository.save(cancelled);
+        entityManager.flush();
+        entityManager.clear();
+
+        LocalDateTime dayStart = LocalDateTime.of(2030, 4, 3, 0, 0);
+        LocalDateTime nextDayStart = dayStart.plusDays(1);
+        LocalDateTime beforeMorning = LocalDateTime.of(2030, 4, 3, 8, 0);
+
+        assertEquals(1L, repository.countBookedByDoctorAndRange(doctor.getId(), dayStart, nextDayStart));
+        assertEquals(1L, repository.countUpcomingBookedByDoctor(doctor.getId(), beforeMorning));
+        assertEquals(1L, repository.countConflictsByDoctorFrom(doctor.getId(), beforeMorning));
+        assertEquals(bookedMorning.getCode(), repository.findNextBookedByDoctor(doctor.getId(), beforeMorning).getCode());
+        assertEquals(1L, repository.countByStatus(AppointmentStatus.CANCELLED));
+        assertEquals(1L, repository.countByStatus(AppointmentStatus.RESCHEDULED));
+        assertEquals(1L, repository.countReceptionFollowUps(beforeMorning));
+
+        var detail = repository.findByIdWithDetails(conflictFlagged.getId());
+        assertNotNull(detail);
+        assertEquals(doctor.getSpecialty().getName(), detail.getDoctor().getSpecialty().getName());
+
+        var doctorBooked = repository.findByDoctorWithFilters(
+                doctor.getId(), dayStart, nextDayStart, AppointmentStatus.BOOKED);
+        assertEquals(1, doctorBooked.size());
+
+        var followUpSearch = repository.findForReception(
+                null, null, null, null, true, "karim");
+        assertEquals(1, followUpSearch.size());
+        assertEquals(conflictFlagged.getCode(), followUpSearch.get(0).getCode());
     }
 
     private Appointment appointment(

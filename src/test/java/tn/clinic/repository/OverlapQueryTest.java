@@ -20,16 +20,22 @@ class OverlapQueryTest extends JpaRepositoryIntegrationTestSupport {
 
         repository.save(appointment(
                 doctor, "booked-" + UUID.randomUUID(), time(9, 0), time(10, 0),
-                AppointmentStatus.BOOKED, true));
+                AppointmentStatus.BOOKED, false));
         repository.save(appointment(
-                doctor, "cancelled-" + UUID.randomUUID(), time(10, 15), time(10, 45),
+                doctor, "conflict-" + UUID.randomUUID(), time(10, 0), time(10, 30),
+                AppointmentStatus.RECEPTION_ACTION_REQUIRED, true));
+        repository.save(appointment(
+                doctor, "resched-" + UUID.randomUUID(), time(10, 30), time(11, 0),
+                AppointmentStatus.RESCHEDULED, false));
+        repository.save(appointment(
+                doctor, "cancelled-" + UUID.randomUUID(), time(11, 0), time(11, 30),
                 AppointmentStatus.CANCELLED, false));
         entityManager.flush();
 
         assertEquals(1, repository.countOverlapping(doctor.getId(), time(9, 30), time(10, 30)),
-                "A flagged BOOKED appointment still blocks the overlapping interval");
-        assertEquals(0, repository.countOverlapping(doctor.getId(), time(10, 0), time(11, 0)),
-                "An adjacent appointment is not an overlap, and CANCELLED does not block");
+                "Active BOOKED intervals block overlapping bookings");
+        assertEquals(0, repository.countOverlapping(doctor.getId(), time(10, 0), time(11, 30)),
+                "Adjacent BOOKED bounds, RECEPTION_ACTION_REQUIRED, RESCHEDULED, and CANCELLED do not remain booked");
         assertEquals(0, repository.countOverlapping(doctor.getId(), time(8, 0), time(9, 0)),
                 "An interval ending at the appointment start is adjacent, not overlapping");
     }

@@ -8,6 +8,7 @@ import jakarta.transaction.Transactional;
 import tn.clinic.domain.AvailabilityPeriod;
 import tn.clinic.domain.TimeRange;
 import tn.clinic.model.Appointment;
+import tn.clinic.model.AppointmentStatus;
 import tn.clinic.model.AvailabilitySlot;
 import tn.clinic.model.Doctor;
 import tn.clinic.model.Role;
@@ -24,7 +25,23 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
 
-/** Transactional operations for doctor availability and affected-booking flags. */
+/**
+ * ============================================================
+ * MISSION
+ * ============================================================
+ *
+ * Manages doctor working periods (add, edit, remove) under a pessimistic doctor lock
+ * and immediately reconciles existing future appointments against the updated availability:
+ *   - Uncovered future BOOKED appointments transition to RECEPTION_ACTION_REQUIRED
+ *     (receptionActionRequired = true) so they never remain falsely marked BOOKED.
+ *   - Restored availability heals pending RECEPTION_ACTION_REQUIRED bookings back to BOOKED
+ *     unless another BOOKED appointment already occupies that interval or Reception has
+ *     already CANCELLED / RESCHEDULED them.
+ *
+ * Flow:
+ *   Doctor/Reception Servlet -> AvailabilityService -> DoctorRepository (PESSIMISTIC_WRITE)
+ *                               -> AvailabilitySlotRepository / AppointmentRepository -> DB
+ */
 @ApplicationScoped
 public class AvailabilityService {
 
@@ -58,6 +75,16 @@ public class AvailabilityService {
                 .toList();
     }
 
+    /** Lists all upcoming availability periods for one doctor after verifying staff ownership. */
+    @Transactional
+    public List<AvailabilityPeriod> upcomingPeriodsFor(Actor actor, Long requestedDoctorId) {
+        Doctor doctor = resolveManagedDoctor(actor, requestedDoctorId, false);
+        return availabilitySlotRepository.findUpcomingByDoctor(doctor.getId(), clinicConfig.now())
+                .stream()
+                .map(slot -> new AvailabilityPeriod(slot.getId(), slot.getStartTime(), slot.getEndTime()))
+                .toList();
+    }
+
     /**
      * Adds a same-day, non-overlapping period while holding the doctor's row lock.
      * Existing appointments are preserved and their reception flags are recalculated.
@@ -76,6 +103,39 @@ public class AvailabilityService {
             slot.setStartTime(start);
             slot.setEndTime(end);
             availabilitySlotRepository.save(slot);
+            recalculateFutureFlags(doctor);
+        } catch (LockTimeoutException | PessimisticLockException exception) {
+            throw new tn.clinic.service.exception.LockTimeoutException();
+        }
+    }
+
+    /**
+     * Updates one declared period's boundaries while holding the doctor's lock, checking
+     * conflicts against sibling periods, and recalculating future appointment flags.
+     */
+    @Transactional
+    public void updatePeriod(Actor actor, Long slotId, LocalDateTime start, LocalDateTime end) {
+        validateAvailabilityRange(start, end);
+        AvailabilitySlot found = availabilitySlotRepository.findById(slotId);
+        if (found == null) {
+            throw new ResourceNotFoundException("Availability period");
+        }
+        Long doctorId = found.getDoctor().getId();
+        try {
+            Doctor doctor = resolveManagedDoctor(actor, doctorId, true);
+            AvailabilitySlot managed = availabilitySlotRepository.findById(slotId);
+            if (managed == null || !managed.getDoctor().getId().equals(doctor.getId())) {
+                throw new ResourceNotFoundException("Availability period");
+            }
+            boolean overlapsSibling = availabilitySlotRepository
+                    .findByDoctorAndInterval(doctor.getId(), start, end)
+                    .stream()
+                    .anyMatch(sibling -> !sibling.getId().equals(slotId));
+            if (overlapsSibling) {
+                throw new AvailabilityConflictException();
+            }
+            managed.setStartTime(start);
+            managed.setEndTime(end);
             recalculateFutureFlags(doctor);
         } catch (LockTimeoutException | PessimisticLockException exception) {
             throw new tn.clinic.service.exception.LockTimeoutException();
@@ -158,15 +218,30 @@ public class AvailabilityService {
         }
     }
 
-    /** Sets each future BOOKED appointment to flagged exactly when no current period covers it. */
+    /**
+     * Recalculates lifecycle status and receptionActionRequired for future non-terminal
+     * appointments whenever availability or doctor activation changes:
+     * - Covered by an active doctor's period (without overlap) -> BOOKED / flag false
+     * - Uncovered (or doctor deactivated) -> RECEPTION_ACTION_REQUIRED / flag true
+     */
     private void recalculateFutureFlags(Doctor doctor) {
-        List<Appointment> future = appointmentRepository.findFutureBookedByDoctor(
+        List<Appointment> future = appointmentRepository.findFutureForAvailabilityCheck(
                 doctor.getId(), clinicConfig.now());
         boolean doctorActive = doctor.getUser() != null && doctor.getUser().isActive();
         for (Appointment appointment : future) {
             boolean covered = doctorActive && availabilitySlotRepository.existsCoveringInterval(
                     doctor.getId(), appointment.getStartTime(), appointment.getEndTime());
-            appointment.setReceptionActionRequired(!covered);
+            boolean conflictIfRestored = covered
+                    && appointment.getStatus() == AppointmentStatus.RECEPTION_ACTION_REQUIRED
+                    && appointmentRepository.countOverlapping(
+                            doctor.getId(), appointment.getStartTime(), appointment.getEndTime()) > 0;
+            if (covered && !conflictIfRestored) {
+                appointment.setStatus(AppointmentStatus.BOOKED);
+                appointment.setReceptionActionRequired(false);
+            } else {
+                appointment.setStatus(AppointmentStatus.RECEPTION_ACTION_REQUIRED);
+                appointment.setReceptionActionRequired(true);
+            }
         }
     }
 }

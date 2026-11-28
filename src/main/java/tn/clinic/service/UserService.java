@@ -21,7 +21,21 @@ import java.util.List;
 import java.util.Locale;
 import java.util.regex.Pattern;
 
-/** Reception-only account management. Every public operation checks role in the service. */
+/**
+ * ============================================================
+ * MISSION
+ * ============================================================
+ *
+ * Reception-only staff account management service.
+ * Creates separate Doctor (User + Doctor profile) and Receptionist (User) accounts,
+ * updates staff metadata, validates active sessions, enforces safety invariants (blocks
+ * self-deactivation and disabling the last active Receptionist), and triggers
+ * AvailabilityService conflict reconciliation whenever a doctor account is toggled.
+ *
+ * Flow:
+ *   SecurityFilter / UserAdminServlet -> UserService (@Transactional)
+ *                                         -> UserRepository / DoctorRepository / SpecialtyRepository -> DB
+ */
 @ApplicationScoped
 public class UserService {
     private static final Pattern EMAIL_PATTERN = Pattern.compile("^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$");
@@ -134,6 +148,46 @@ public class UserService {
         user.setActive(active);
         if (doctor != null) {
             availabilityService.refreshFutureFlagsForDoctor(doctor.getId());
+        }
+    }
+
+    /** Updates editable staff profile details (name and, for doctors, specialty/duration) as reception. */
+    @Transactional
+    public void updateStaff(
+            Actor actor,
+            Long targetUserId,
+            String fullName,
+            Long specialtyId,
+            Integer consultationMinutes) {
+        authorizationService.requireRole(actor, Role.RECEPTION);
+        if (targetUserId == null) {
+            throw new ResourceNotFoundException("Staff account");
+        }
+        if (fullName == null || fullName.isBlank() || fullName.trim().length() > 120) {
+            throw new IllegalArgumentException("Enter a name of at most 120 characters.");
+        }
+        User user = userRepository.findById(targetUserId);
+        if (user == null) {
+            throw new ResourceNotFoundException("Staff account");
+        }
+        if (user.getRole() == Role.DOCTOR) {
+            if (consultationMinutes == null || consultationMinutes < 5 || consultationMinutes > 240) {
+                throw new IllegalArgumentException("Consultation length must be between 5 and 240 minutes.");
+            }
+            Specialty specialty = specialtyRepository.findById(specialtyId);
+            if (specialty == null) {
+                throw new ResourceNotFoundException("Specialty");
+            }
+            Doctor doctor = doctorRepository.findByUserId(user.getId());
+            if (doctor == null) {
+                throw new ResourceNotFoundException("Doctor profile");
+            }
+            doctor = doctorRepository.findByIdForUpdate(doctor.getId(), clinicConfig.doctorLockTimeoutMillis());
+            user.setFullName(fullName.trim());
+            doctor.setSpecialty(specialty);
+            doctor.setConsultationMinutes(consultationMinutes);
+        } else {
+            user.setFullName(fullName.trim());
         }
     }
 

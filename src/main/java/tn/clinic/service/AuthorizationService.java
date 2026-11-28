@@ -7,7 +7,14 @@ import tn.clinic.security.Actor;
 import tn.clinic.service.exception.AuthenticationRequiredException;
 import tn.clinic.service.exception.ForbiddenOperationException;
 
-/** Centralizes server-side role and doctor-ownership rules shared by web and REST callers. */
+/**
+ * Centralizes server-side role and doctor-ownership guards shared by Web and REST entry points.
+ *
+ * <p><b>MISSION:</b> Prevent horizontal (IDOR) and vertical privilege escalation inside business
+ * services regardless of UI menu state.<br>
+ * <b>Flow:</b> Invoked at entry of service methods to validate {@link Actor} presence, strict
+ * {@link Role}, self-doctor binding, and appointment ownership.</p>
+ */
 @ApplicationScoped
 public class AuthorizationService {
 

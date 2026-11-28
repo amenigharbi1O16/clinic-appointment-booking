@@ -1,44 +1,86 @@
 <%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%@ taglib prefix="c" uri="jakarta.tags.core" %>
+<c:set var="activeNav" value="login" />
 <!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Clinic Appointment Booking | Sign in</title>
-    <style>
-        body { font-family: Arial, sans-serif; max-width: 640px; margin: 48px auto; padding: 0 20px; }
-        header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 32px; }
-        header a { color: inherit; text-decoration: none; font-weight: bold; }
-        form.login { display: grid; gap: 12px; max-width: 420px; }
-        input, button { padding: 10px; font: inherit; }
-        .error { color: #a40000; margin-bottom: 16px; }
-        .demo { margin-top: 28px; padding: 16px; background: #f3f4f6; }
-    </style>
+    <title>Clinic Appointment Booking | Staff Portal Login</title>
+    <link rel="stylesheet" href="${pageContext.request.contextPath}/assets/style.css">
 </head>
 <body>
 <%@ include file="/WEB-INF/views/layout/header.jspf" %>
-<main>
-    <h1>Sign in</h1>
-    <c:if test="${not empty error}">
-        <p class="error"><c:out value="${error}" /></p>
+<main class="page-container page-container--auth">
+    <div class="page-header" style="margin-bottom:16px;">
+        <div>
+            <div class="breadcrumb"><a href="${pageContext.request.contextPath}/home">Home</a> / Staff Portal</div>
+            <h1>
+                <c:choose>
+                    <c:when test="${portalMode eq 'doctor'}">Doctor Portal</c:when>
+                    <c:when test="${portalMode eq 'reception'}">Reception Portal</c:when>
+                    <c:otherwise>Staff Portal Sign In</c:otherwise>
+                </c:choose>
+            </h1>
+            <p class="page-subtitle">Sign in as a clinic Doctor or Reception staff member. Patients book without an account.</p>
+        </div>
+    </div>
+
+    <c:if test="${not empty signedInDashboardPath}">
+        <div class="alert alert-info">
+            Signed in as <strong><c:out value="${sessionScope.fullName}" /></strong> (<c:out value="${sessionScope.role}" />).
+            <a href="${pageContext.request.contextPath}${signedInDashboardPath}">Open Dashboard</a>
+        </div>
     </c:if>
-    <form class="login" method="post"
-          action="${pageContext.request.contextPath}/login">
-        <input type="hidden" name="_csrf" value="${csrfToken}">
-        <label for="email">Staff email</label>
-        <input id="email" name="email" type="email" required autocomplete="username">
-        <label for="password">Password</label>
-        <input id="password" name="password" type="password" required autocomplete="current-password">
-        <button type="submit">Sign in</button>
-    </form>
-    <c:if test="${demoVisible}">
-    <section class="demo" aria-label="Development demo accounts">
-        <h2>Development demo accounts</h2>
-        <p>Doctor: doctor@clinic.test / doctor123</p>
-        <p>Reception: reception@clinic.test / reception123</p>
+
+    <section class="card">
+        <c:if test="${not empty error}">
+            <div class="alert alert-error" role="alert"><c:out value="${error}" /></div>
+        </c:if>
+
+        <form class="form-stack" method="post" action="${pageContext.request.contextPath}/login">
+            <input type="hidden" name="_csrf" value="${csrfToken}">
+
+            <div class="field">
+                <label for="email">Email <span class="required-mark">*</span></label>
+                <input id="email" name="email" type="email" required autocomplete="username"
+                       placeholder="doctor@clinic.test" value="<c:out value='${enteredEmail}' />">
+            </div>
+
+            <div class="field">
+                <label for="password">Password <span class="required-mark">*</span></label>
+                <input id="password" name="password" type="password" required autocomplete="current-password"
+                       placeholder="Enter your password">
+            </div>
+
+            <div class="form-actions">
+                <button class="btn btn-primary btn-block" type="submit">Sign in</button>
+            </div>
+        </form>
+
+        <c:if test="${demoVisible}">
+            <div class="demo-box" aria-label="Development demo accounts">
+                <h2>Development Demo Credentials (dev profile only)</h2>
+                <div class="demo-row">
+                    <span><strong>Doctor:</strong> <code>doctor@clinic.test</code> / <code>doctor123</code> (Dr. Ahmed Ben Ali)</span>
+                    <button type="button" class="btn btn-secondary btn-sm" data-fill-email="doctor@clinic.test" data-fill-password="doctor123">Fill</button>
+                </div>
+                <div class="demo-row">
+                    <span><strong>Doctor:</strong> <code>sara@clinic.test</code> / <code>doctor123</code> (Dr. Sara Trabelsi)</span>
+                    <button type="button" class="btn btn-secondary btn-sm" data-fill-email="sara@clinic.test" data-fill-password="doctor123">Fill</button>
+                </div>
+                <div class="demo-row">
+                    <span><strong>Doctor:</strong> <code>youssef@clinic.test</code> / <code>doctor123</code> (Dr. Youssef Gharbi)</span>
+                    <button type="button" class="btn btn-secondary btn-sm" data-fill-email="youssef@clinic.test" data-fill-password="doctor123">Fill</button>
+                </div>
+                <div class="demo-row">
+                    <span><strong>Reception:</strong> <code>reception@clinic.test</code> / <code>reception123</code></span>
+                    <button type="button" class="btn btn-secondary btn-sm" data-fill-email="reception@clinic.test" data-fill-password="reception123">Fill</button>
+                </div>
+            </div>
+        </c:if>
     </section>
-    </c:if>
 </main>
+<%@ include file="/WEB-INF/views/layout/footer.jspf" %>
 </body>
 </html>

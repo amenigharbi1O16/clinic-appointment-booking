@@ -1,0 +1,36 @@
+<aside class="portal-sidebar" aria-label="Doctor Portal navigation">
+    <div class="portal-sidebar-header">
+        <div class="portal-identity">
+            <span class="portal-role-tag">Doctor Portal</span>
+            <div class="portal-user-name"><c:out value="${sessionScope.fullName}" /></div>
+            <div class="portal-user-email"><c:out value="${sessionScope.email}" /></div>
+        </div>
+    </div>
+    <nav class="sidebar-nav">
+        <a class="sidebar-link ${activeNav eq 'doctor-dashboard' ? 'is-active' : ''}" href="${pageContext.request.contextPath}/doctor/dashboard">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
+            <span>Dashboard</span>
+        </a>
+        <a class="sidebar-link ${activeNav eq 'doctor-availability' ? 'is-active' : ''}" href="${pageContext.request.contextPath}/doctor/availability">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+            <span>My Availability</span>
+        </a>
+        <a class="sidebar-link ${activeNav eq 'doctor-schedule' ? 'is-active' : ''}" href="${pageContext.request.contextPath}/doctor/schedule">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>
+            <span>My Schedule</span>
+        </a>
+        <a class="sidebar-link ${activeNav eq 'doctor-appointments' ? 'is-active' : ''}" href="${pageContext.request.contextPath}/doctor/appointments">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+            <span>Appointments</span>
+        </a>
+        <a class="sidebar-link ${activeNav eq 'doctor-profile' ? 'is-active' : ''}" href="${pageContext.request.contextPath}/doctor/profile">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 20c0-4 3.6-7 8-7s8 3 8 7"/></svg>
+            <span>Profile</span>
+        </a>
+    </nav>
+    <hr class="sidebar-divider">
+    <form method="post" action="${pageContext.request.contextPath}/logout">
+        <input type="hidden" name="_csrf" value="${not empty csrfToken ? csrfToken : sessionScope.csrfToken}">
+        <button class="btn btn-secondary btn-sm btn-block" type="submit">Logout</button>
+    </form>
+</aside>

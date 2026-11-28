@@ -1,24 +1,69 @@
-<header>
-    <a href="${pageContext.request.contextPath}/login">Clinic Appointment Booking</a>
-    <c:if test="${not empty sessionScope.userId}">
-        <span>
-            Signed in: <strong><c:out value="${sessionScope.fullName}" /></strong>
-            (<c:out value="${sessionScope.role}" />)
-        </span>
-        <form method="post" action="${pageContext.request.contextPath}/logout">
-            <input type="hidden" name="_csrf" value="${csrfToken}">
-            <button type="submit">Sign out</button>
-        </form>
-    </c:if>
+<c:set var="brandHref" value="/home" />
+<c:if test="${sessionScope.role eq 'DOCTOR'}"><c:set var="brandHref" value="/doctor/dashboard" /></c:if>
+<c:if test="${sessionScope.role eq 'RECEPTION'}"><c:set var="brandHref" value="/reception/home" /></c:if>
+<header class="site-header">
+    <div class="header-inner">
+        <a class="brand" href="${pageContext.request.contextPath}${brandHref}">
+            <span class="brand-mark" aria-hidden="true">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round">
+                    <path d="M12 5v14M5 12h14"/>
+                </svg>
+            </span>
+            <span>Clinic Appointment Booking</span>
+        </a>
+        <button class="mobile-menu-btn" type="button" data-nav-toggle="true" aria-expanded="false" aria-controls="primary-nav-drawer">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+                <path d="M4 6h16M4 12h16M4 18h16"/>
+            </svg>
+            <span>Menu</span>
+        </button>
+        <div id="primary-nav-drawer" class="header-nav-wrap" data-nav-menu="true">
+            <c:choose>
+                <c:when test="${sessionScope.role eq 'DOCTOR'}">
+                    <nav class="site-nav" aria-label="Doctor workspace navigation">
+                        <a class="nav-link ${activeNav eq 'doctor-dashboard' ? 'is-active' : ''}" href="${pageContext.request.contextPath}/doctor/dashboard">Dashboard</a>
+                        <a class="nav-link ${activeNav eq 'doctor-availability' ? 'is-active' : ''}" href="${pageContext.request.contextPath}/doctor/availability">My Availability</a>
+                        <a class="nav-link ${activeNav eq 'doctor-schedule' ? 'is-active' : ''}" href="${pageContext.request.contextPath}/doctor/schedule">My Schedule</a>
+                        <a class="nav-link ${activeNav eq 'doctor-appointments' ? 'is-active' : ''}" href="${pageContext.request.contextPath}/doctor/appointments">Appointments</a>
+                        <a class="nav-link ${activeNav eq 'doctor-profile' ? 'is-active' : ''}" href="${pageContext.request.contextPath}/doctor/profile">Profile</a>
+                    </nav>
+                </c:when>
+                <c:when test="${sessionScope.role eq 'RECEPTION'}">
+                    <nav class="site-nav" aria-label="Reception workspace navigation">
+                        <a class="nav-link ${activeNav eq 'reception-home' ? 'is-active' : ''}" href="${pageContext.request.contextPath}/reception/home">Dashboard</a>
+                        <a class="nav-link ${activeNav eq 'reception-appointments' ? 'is-active' : ''}" href="${pageContext.request.contextPath}/reception/appointments">Appointments</a>
+                        <a class="nav-link ${activeNav eq 'reception-book' ? 'is-active' : ''}" href="${pageContext.request.contextPath}/reception/book">Book for Patient</a>
+                        <a class="nav-link ${activeNav eq 'reception-doctors' ? 'is-active' : ''}" href="${pageContext.request.contextPath}/reception/doctors">Doctors</a>
+                        <a class="nav-link ${activeNav eq 'reception-users' ? 'is-active' : ''}" href="${pageContext.request.contextPath}/reception/users">Users</a>
+                    </nav>
+                </c:when>
+                <c:otherwise>
+                    <nav class="site-nav" aria-label="Public patient navigation">
+                        <a class="nav-link ${activeNav eq 'home' ? 'is-active' : ''}" href="${pageContext.request.contextPath}/home">Home</a>
+                        <a class="nav-link ${activeNav eq 'doctors' ? 'is-active' : ''}" href="${pageContext.request.contextPath}/doctors">Find a Doctor</a>
+                        <a class="nav-link ${activeNav eq 'specialties' ? 'is-active' : ''}" href="${pageContext.request.contextPath}/specialties">Specialties</a>
+                        <a class="nav-link ${activeNav eq 'cancel' ? 'is-active' : ''}" href="${pageContext.request.contextPath}/cancel">Cancel Appointment</a>
+                    </nav>
+                </c:otherwise>
+            </c:choose>
+            <div class="header-actions">
+                <c:choose>
+                    <c:when test="${not empty sessionScope.userId}">
+                        <span class="session-pill">
+                            <strong><c:out value="${sessionScope.fullName}" /></strong>
+                            &middot; <c:out value="${sessionScope.role}" />
+                        </span>
+                        <form method="post" action="${pageContext.request.contextPath}/logout">
+                            <input type="hidden" name="_csrf" value="${not empty csrfToken ? csrfToken : sessionScope.csrfToken}">
+                            <button class="btn btn-secondary btn-sm" type="submit">Sign out</button>
+                        </form>
+                    </c:when>
+                    <c:otherwise>
+                        <a class="btn btn-secondary btn-sm" href="${pageContext.request.contextPath}/login">Staff Login</a>
+                        <a class="btn btn-primary btn-sm" href="${pageContext.request.contextPath}/slots">Book an Appointment</a>
+                    </c:otherwise>
+                </c:choose>
+            </div>
+        </div>
+    </div>
 </header>
-<nav>
-    <a href="${pageContext.request.contextPath}/doctors">Doctors</a>
-    · <a href="${pageContext.request.contextPath}/specialties">Specialties</a>
-    <c:if test="${sessionScope.role eq 'DOCTOR'}">
-        · <a href="${pageContext.request.contextPath}/doctor/schedule">My schedule</a>
-        · <a href="${pageContext.request.contextPath}/doctor/availability">Availability</a>
-    </c:if>
-    <c:if test="${sessionScope.role eq 'RECEPTION'}">
-        · <a href="${pageContext.request.contextPath}/reception/home">Reception</a>
-    </c:if>
-</nav>

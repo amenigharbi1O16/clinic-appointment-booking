@@ -209,10 +209,14 @@ Les tests importants doivent passer :
 ```text
 TimeRangeTest
 AppointmentServiceTest
-AuthorizationTest
-AppointmentRepositoryH2Test
+AvailabilityServiceTest
+AppointmentRepositoryIntegrationTest
+DoctorRepositoryIntegrationTest
+OverlapQueryTest
 ConcurrentBookingTest
-AppointmentResourceTest
+UserServiceTest
+SecurityFilterTest / CsrfFilterTest / RestSecurityFilterTest
+RestApiHttpIntegrationTest
 ```
 
 et :
@@ -222,6 +226,8 @@ mvn test
 ```
 
 doit réussir.
+
+> **État vérifié du 27 novembre 2026 :** `mvn clean package` exécute `126` tests (`124` tests unitaires, services Mockito, filtres, WebErrors, JAX-RS Grizzly/Jersey et H2 JPA réussis, `0` échec, `0` erreur) plus `2` tests PostgreSQL opt-in ignorés sans `CLINIC_PG_URL`. Les ajouts récents couvrent notamment la transition `BOOKED` -> `RECEPTION_ACTION_REQUIRED`, la restauration sous contrainte d'overlap (`AvailabilityServiceTest`), le remplacement atomique `rescheduleForReception` (`AppointmentServiceTest`), et le filtrage strict `BOOKED`-only dans `AppointmentRepositoryIntegrationTest` et `OverlapQueryTest`.
 
 ---
 

@@ -6,32 +6,47 @@ import jakarta.servlet.annotation.WebServlet;
 import jakarta.servlet.http.HttpServlet;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import jakarta.servlet.http.HttpSession;
+import tn.clinic.model.Role;
 import tn.clinic.model.User;
+import tn.clinic.security.Actor;
 import tn.clinic.service.AuthService;
-import tn.clinic.web.util.DemoSettings;
+import tn.clinic.service.UserService;
 import tn.clinic.web.util.CsrfTokens;
+import tn.clinic.web.util.DemoSettings;
 import tn.clinic.web.util.StaffSessions;
 
 import java.io.IOException;
 
-/** Translates the login form into an AuthService call and a web session. */
+/**
+ * Authenticates staff users (`DOCTOR` and `RECEPTION`) and establishes secure server sessions.
+ *
+ * <p><b>MISSION:</b> Verify BCrypt credentials through {@link AuthService}, rotate session ID +
+ * CSRF token via {@link StaffSessions}, and route each staff role into its isolated portal.<br>
+ * <b>Flow:</b> GET renders {@code login.jsp} -> POST authenticates via {@link AuthService} ->
+ * {@link StaffSessions#establish} -> 302 redirect to {@code /doctor/dashboard} or
+ * {@code /reception/home} (or 401 back to {@code login.jsp}).</p>
+ */
 @WebServlet("/login")
 public class LoginServlet extends HttpServlet {
 
-    @Inject
-    private AuthService authService;
+    @Inject private AuthService authService;
+    @Inject private UserService userService;
 
-    /** Creates the anonymous form session, exposes a CSRF token, and displays the login JSP. */
     @Override
     protected void doGet(HttpServletRequest request, HttpServletResponse response)
             throws ServletException, IOException {
+        HttpSession session = request.getSession(false);
+        Object candidate = session == null ? null : session.getAttribute("actor");
+        if (candidate instanceof Actor actor && userService.isActiveActor(actor)) {
+            request.setAttribute("signedInDashboardPath", dashboardPath(actor.role()));
+        }
+        request.setAttribute("portalMode", sanitizePortal(request.getParameter("portal")));
         request.setAttribute("csrfToken", CsrfTokens.ensureToken(request));
         request.setAttribute("demoVisible", DemoSettings.isDemoVisible());
-        request.getRequestDispatcher("/WEB-INF/views/login.jsp")
-                .forward(request, response);
+        request.getRequestDispatcher("/WEB-INF/views/login.jsp").forward(request, response);
     }
 
-    /** Authenticates staff, renews the session ID, stores an Actor, and redirects after success. */
     @Override
     protected void doPost(HttpServletRequest request, HttpServletResponse response)
             throws ServletException, IOException {
@@ -42,18 +57,26 @@ public class LoginServlet extends HttpServlet {
 
         User user = authService.authenticate(email, password);
         if (user == null) {
+            response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
             request.setAttribute("error", "Invalid email address or password.");
+            request.setAttribute("enteredEmail", email == null ? "" : email.trim());
+            request.setAttribute("portalMode", sanitizePortal(request.getParameter("portal")));
             request.setAttribute("demoVisible", DemoSettings.isDemoVisible());
-            request.getRequestDispatcher("/WEB-INF/views/login.jsp")
-                    .forward(request, response);
+            request.getRequestDispatcher("/WEB-INF/views/login.jsp").forward(request, response);
             return;
         }
 
-        // Both the Web form and REST login use one session-creation routine, so role/session
-        // attributes, session-fixation protection and CSRF rotation stay consistent.
         StaffSessions.establish(request, user);
+        response.sendRedirect(request.getContextPath() + dashboardPath(user.getRole()));
+    }
 
-        // Post/Redirect/Get prevents browser refresh from resubmitting login.
-        response.sendRedirect(request.getContextPath() + "/doctors");
+    private String sanitizePortal(String portal) {
+        if ("doctor".equalsIgnoreCase(portal)) return "doctor";
+        if ("reception".equalsIgnoreCase(portal)) return "reception";
+        return "";
+    }
+
+    private String dashboardPath(Role role) {
+        return role == Role.DOCTOR ? "/doctor/dashboard" : "/reception/home";
     }
 }

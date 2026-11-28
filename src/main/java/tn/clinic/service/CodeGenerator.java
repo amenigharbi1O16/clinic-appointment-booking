@@ -4,7 +4,14 @@ import jakarta.enterprise.context.ApplicationScoped;
 
 import java.security.SecureRandom;
 
-/** Generates high-entropy cancellation codes; it never derives a code from an ID. */
+/**
+ * Generates high-entropy bearer cancellation codes for anonymous public bookings.
+ *
+ * <p><b>MISSION:</b> Produce unguessable 20-character codes via {@link SecureRandom} rather than
+ * sequential identifiers.<br>
+ * <b>Flow:</b> Called by {@link AppointmentService} during booking and verified against uniqueness
+ * before persisting an {@code Appointment}.</p>
+ */
 @ApplicationScoped
 public class CodeGenerator {
 

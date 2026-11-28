@@ -16,7 +16,14 @@ import tn.clinic.service.UserService;
 
 import java.io.IOException;
 
-/** Applies session identity to REST calls that need staff authorization. */
+/**
+ * Bridges verified HTTP-session staff identity into JAX-RS endpoints under {@code /api/*}.
+ *
+ * <p><b>MISSION:</b> Reject unauthenticated requests to protected REST endpoints and preserve
+ * active Reception actor identity for desk bookings without inventing a second auth mechanism.<br>
+ * <b>Flow:</b> Inspects REST path -> checks session {@link Actor} against {@link UserService#isActiveActor}
+ * -> installs {@code ActorPrincipal} into JAX-RS {@link SecurityContext} or aborts with 401 JSON.</p>
+ */
 @Provider
 @Priority(Priorities.AUTHENTICATION)
 public class RestSecurityFilter implements ContainerRequestFilter {

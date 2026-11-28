@@ -462,6 +462,10 @@ liste médecins
 
 Un rafraîchissement après réservation ne doit pas recréer le rendez-vous.
 
+De plus, les interfaces internes respectent strictement le cloisonnement des rôles :
+- Dès qu'un utilisateur `DOCTOR` ou `RECEPTION` est authentifié, `layout/header.jspf`, `layout/footer.jspf` et `doctor/profile.jsp` suppriment tous les menus publics patient (`Home`, `Find a Doctor`, `Specialties`, `Cancel Appointment`, `Book an Appointment`, `Staff Login`) pour n'afficher que la navigation propre au rôle connecté.
+- La réception dispose du workflow `/reception/reschedule` (`ReceptionRescheduleServlet` / `reception/reschedule.jsp`) pour replanifier un rendez-vous en conflit `RECEPTION_ACTION_REQUIRED`, ainsi que de deux formulaires dédiés (`Create Doctor Account` et `Create Reception Account`) et deux tableaux séparés (`Doctor Accounts` et `Reception Accounts`) sur `/reception/users`.
+
 ---
 
 # 22. Questions du professeur

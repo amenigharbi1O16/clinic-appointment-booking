@@ -7,6 +7,7 @@ import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 import tn.clinic.rest.dto.ErrorResponseDto;
 import tn.clinic.service.exception.ApiValidationException;
+import tn.clinic.service.exception.AppointmentConflictException;
 import tn.clinic.service.exception.AuthenticationRequiredException;
 import tn.clinic.service.exception.AvailabilityConflictException;
 import tn.clinic.service.exception.BusinessException;
@@ -46,6 +47,7 @@ public class ApiExceptionMapper implements ExceptionMapper<Exception> {
         }
         if (failure instanceof OverlapException || failure instanceof OutsideAvailabilityException
                 || failure instanceof AvailabilityConflictException || failure instanceof UserConflictException
+                || failure instanceof AppointmentConflictException
                 || failure instanceof LockTimeoutException || failure instanceof CancellationWindowClosedException) {
             return response(409, "CONFLICT", failure.getMessage(), Map.of());
         }

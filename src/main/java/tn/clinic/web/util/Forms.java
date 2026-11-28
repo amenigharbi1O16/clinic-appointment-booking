@@ -17,9 +17,15 @@ public final class Forms {
     /** Reads a required trimmed text field and records a safe message when it is blank. */
     public static String required(HttpServletRequest request, String name, String label,
                                   Map<String, String> errors) {
+        return required(request, name, label, errors, name);
+    }
+
+    /** Reads a required trimmed text field, storing any validation error under customErrorKey. */
+    public static String required(HttpServletRequest request, String name, String label,
+                                  Map<String, String> errors, String customErrorKey) {
         String value = request.getParameter(name);
         if (value == null || value.isBlank()) {
-            errors.put(name, label + " is required.");
+            errors.put(customErrorKey, label + " is required.");
             return "";
         }
         return value.trim();
@@ -28,6 +34,12 @@ public final class Forms {
     /** Parses a positive database identifier and records a field error instead of throwing. */
     public static Long positiveLong(HttpServletRequest request, String name, String label,
                                     Map<String, String> errors) {
+        return positiveLong(request, name, label, errors, name);
+    }
+
+    /** Parses a positive identifier, storing any validation error under customErrorKey. */
+    public static Long positiveLong(HttpServletRequest request, String name, String label,
+                                    Map<String, String> errors, String customErrorKey) {
         String value = request.getParameter(name);
         try {
             long parsed = Long.parseLong(value == null ? "" : value.trim());
@@ -36,7 +48,7 @@ public final class Forms {
             }
             return parsed;
         } catch (NumberFormatException exception) {
-            errors.put(name, "Choose a valid " + label + ".");
+            errors.put(customErrorKey, "Choose a valid " + label + ".");
             return null;
         }
     }
@@ -44,11 +56,17 @@ public final class Forms {
     /** Parses a nonnegative or positive integer with a controlled field message. */
     public static Integer integer(HttpServletRequest request, String name, String label,
                                   Map<String, String> errors) {
+        return integer(request, name, label, errors, name);
+    }
+
+    /** Parses an integer, storing any validation error under customErrorKey. */
+    public static Integer integer(HttpServletRequest request, String name, String label,
+                                  Map<String, String> errors, String customErrorKey) {
         String value = request.getParameter(name);
         try {
             return Integer.valueOf(value == null ? "" : value.trim());
         } catch (NumberFormatException exception) {
-            errors.put(name, "Enter a valid " + label + ".");
+            errors.put(customErrorKey, "Enter a valid " + label + ".");
             return null;
         }
     }

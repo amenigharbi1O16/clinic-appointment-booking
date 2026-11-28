@@ -55,6 +55,34 @@ public class DoctorRepository {
         return results.isEmpty() ? null : results.get(0);
     }
 
+    /** Finds a doctor profile with user and specialty loaded for private profile rendering. */
+    public Doctor findByUserIdWithDetails(Long userId) {
+        if (userId == null) {
+            return null;
+        }
+        List<Doctor> results = entityManager
+                .createQuery(
+                        """
+                        SELECT d FROM Doctor d
+                        JOIN FETCH d.user
+                        JOIN FETCH d.specialty
+                        WHERE d.user.id = :userId
+                        """,
+                        Doctor.class
+                )
+                .setParameter("userId", userId)
+                .setMaxResults(1)
+                .getResultList();
+        return results.isEmpty() ? null : results.get(0);
+    }
+
+    /** Counts doctors whose linked staff accounts are active. */
+    public long countActiveDoctors() {
+        return entityManager
+                .createQuery("SELECT COUNT(d) FROM Doctor d WHERE d.user.active = true", Long.class)
+                .getSingleResult();
+    }
+
     /**
      * Loads and pessimistically locks a doctor row for a later booking transaction.
      * The caller must already be in a transaction; the lock lasts until it ends.

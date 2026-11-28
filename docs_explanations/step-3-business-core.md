@@ -605,12 +605,15 @@ L'étape est terminée lorsque :
 - `TimeRange` fonctionne ;
 - les cas limites passent ;
 - la réservation fonctionne ;
-- l'annulation fonctionne ;
+- l'annulation et la replanification atomique (`rescheduleForReception`) fonctionnent ;
+- les conflits de disponibilité basculent les rendez-vous découverts vers `RECEPTION_ACTION_REQUIRED` (retirés des plannings et créneaux actifs `BOOKED`) ;
 - les créneaux sont calculés ;
-- les exceptions sont propres ;
+- les exceptions sont propres (`AppointmentConflictException`, etc.) ;
 - le verrou fonctionne ;
 - le test concurrent passe ;
 - la transaction protège l'opération.
+
+> **Mise à jour d'implémentation :** `AppointmentStatus` distingue désormais quatre états : `BOOKED`, `RECEPTION_ACTION_REQUIRED`, `RESCHEDULED` et `CANCELLED`. Seuls les rendez-vous `BOOKED` bloquent un créneau et apparaissent comme consultations actives. Lorsqu'un médecin réduit ou supprime une disponibilité (ou est désactivé), `AvailabilityService.recalculateFutureFlags()` passe les rendez-vous futurs découverts à `RECEPTION_ACTION_REQUIRED` dans la même transaction. La réception peut alors annuler (`CANCELLED`) ou replanifier atomiquement (`RESCHEDULED` + nouveau `BOOKED` lié par `rescheduledTo`).
 
 ---
 
@@ -648,9 +651,9 @@ Parce que le choix du patient doit survivre entre plusieurs requêtes/pages.
 
 Parce que la configuration est partagée.
 
-### Q9. Pourquoi `@Stateless` pour `AppointmentService` ?
+### Q9. Comment sont gérés les beans services (EJB vs CDI) ?
 
-Parce que chaque appel est indépendant et que l'état métier n'a pas besoin d'être conservé dans l'instance du bean.
+`AuthService`, `DoctorService` et `SlotService` sont des EJB `@Stateless`, tandis qu'`AppointmentService`, `AvailabilityService` et `UserService` sont des beans CDI `@ApplicationScoped` délimités par `@Transactional` (avec `@ApplicationException(rollback = true)` sur `BusinessException`). Les règles métier restent centralisées dans les services sans état conversationnel d'instance.
 
 ### Q10. Que se passe-t-il si on retire le verrou ?
 

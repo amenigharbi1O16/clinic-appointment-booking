@@ -1,10 +1,151 @@
-<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %><%@ taglib prefix="c" uri="jakarta.tags.core" %>
-<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><title>Cancel appointment</title></head><body>
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
+<%@ taglib prefix="c" uri="jakarta.tags.core" %>
+<%@ taglib prefix="fn" uri="jakarta.tags.functions" %>
+<c:set var="activeNav" value="cancel" />
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Clinic Appointment Booking | Cancel Appointment</title>
+    <link rel="stylesheet" href="${pageContext.request.contextPath}/assets/style.css">
+</head>
+<body>
 <%@ include file="/WEB-INF/views/layout/header.jspf" %>
-<main><h1>Cancel appointment</h1><c:if test="${not empty error}"><p role="alert"><c:out value="${error}" /></p></c:if>
-<c:choose><c:when test="${receptionAction}"><p>Confirm cancellation of this reception follow-up.</p></c:when><c:otherwise><p>Enter the private code shown after booking. Online cancellation closes one hour before the start.</p></c:otherwise></c:choose>
-<form method="post" action="${pageContext.request.contextPath}${receptionAction ? '/reception/cancel' : '/cancel'}">
-    <input type="hidden" name="_csrf" value="${csrfToken}">
-    <c:choose><c:when test="${receptionAction}"><input type="hidden" name="code" value="<c:out value='${code}' />"></c:when><c:otherwise><label for="code">Cancellation code</label><input id="code" name="code" required value="<c:out value='${code}' />"></c:otherwise></c:choose>
-    <button type="submit">Confirm cancellation</button>
-</form></main></body></html>
+<main class="page-container page-container--narrow">
+    <div class="page-header">
+        <div>
+            <div class="breadcrumb"><a href="${pageContext.request.contextPath}/home">Home</a> / Cancel Appointment</div>
+            <h1>Cancel your appointment</h1>
+            <p class="page-subtitle">Enter the cancellation code you received when you booked your appointment.</p>
+        </div>
+        <c:choose>
+            <c:when test="${receptionAction}">
+                <a class="btn btn-secondary" href="${pageContext.request.contextPath}/reception/home">Back to Reception</a>
+            </c:when>
+            <c:otherwise>
+                <a class="btn btn-secondary" href="${pageContext.request.contextPath}/doctors">Find a Doctor</a>
+            </c:otherwise>
+        </c:choose>
+    </div>
+
+    <c:if test="${not empty error}">
+        <div class="alert alert-error" role="alert"><c:out value="${error}" /></div>
+    </c:if>
+
+    <c:if test="${not receptionAction}">
+        <section class="card">
+            <h2>1. Look up appointment by code</h2>
+            <form class="form-inline" method="get" action="${pageContext.request.contextPath}/cancel">
+                <div class="field" style="flex:1; min-width:240px;">
+                    <label for="lookupCode">Cancellation code <span class="required-mark">*</span></label>
+                    <input id="lookupCode" name="code" type="text" required
+                           placeholder="Enter your 20-character cancellation code" value="<c:out value='${code}' />">
+                </div>
+                <button class="btn btn-primary" type="submit">Find Appointment</button>
+            </form>
+        </section>
+    </c:if>
+
+    <c:if test="${not empty preview}">
+        <section class="card">
+            <div class="card-header">
+                <h2><c:out value="${receptionAction ? 'Reception Cancellation Review' : '2. Appointment Summary'}" /></h2>
+                <c:set var="previewBadge" value="badge-neutral" />
+                <c:if test="${preview.status eq 'BOOKED'}"><c:set var="previewBadge" value="badge-success" /></c:if>
+                <c:if test="${preview.status eq 'RECEPTION_ACTION_REQUIRED'}"><c:set var="previewBadge" value="badge-warning" /></c:if>
+                <c:if test="${preview.status eq 'RESCHEDULED'}"><c:set var="previewBadge" value="badge-info" /></c:if>
+                <c:if test="${preview.status eq 'CANCELLED'}"><c:set var="previewBadge" value="badge-danger" /></c:if>
+                <span class="badge ${previewBadge}">
+                    <c:out value="${preview.status}" />
+                </span>
+            </div>
+
+            <dl class="detail-list">
+                <div class="detail-item">
+                    <dt>Doctor</dt>
+                    <dd><c:out value="${preview.doctorName}" /></dd>
+                </div>
+                <div class="detail-item">
+                    <dt>Specialty</dt>
+                    <dd><span class="badge badge-info"><c:out value="${preview.specialty}" /></span></dd>
+                </div>
+                <div class="detail-item">
+                    <dt>Date</dt>
+                    <dd><c:out value="${fn:substring(preview.startTime, 0, 10)}" /></dd>
+                </div>
+                <div class="detail-item">
+                    <dt>Time</dt>
+                    <dd>
+                        <c:out value="${fn:substring(preview.startTime, 11, 16)}" /> &ndash;
+                        <c:out value="${fn:substring(preview.endTime, 11, 16)}" /> (Africa/Tunis)
+                    </dd>
+                </div>
+                <div class="detail-item">
+                    <dt>Patient (masked)</dt>
+                    <dd><c:out value="${preview.maskedPatientName}" /></dd>
+                </div>
+            </dl>
+
+            <div class="alert ${receptionAction ? 'alert-warning' : (preview.cancellable ? 'alert-warning' : 'alert-error')}" style="margin-top:18px;">
+                <c:choose>
+                    <c:when test="${receptionAction}">
+                        Reception cancellation overrides the 1-hour patient cutoff and permanently cancels this appointment while keeping history.
+                    </c:when>
+                    <c:when test="${preview.cancellable}">
+                        <strong>Irreversible action:</strong> cancelling releases this time slot immediately and cannot be undone. (<c:out value="${preview.cutoffMessage}" />)
+                    </c:when>
+                    <c:otherwise>
+                        <c:out value="${preview.cutoffMessage}" />
+                    </c:otherwise>
+                </c:choose>
+            </div>
+
+            <c:if test="${not empty preview.rescheduledSummary}">
+                <div class="alert alert-info" style="margin-top:12px;">
+                    Updated appointment: <strong><c:out value="${preview.rescheduledSummary}" /></strong> (Africa/Tunis).
+                </div>
+            </c:if>
+
+            <c:if test="${(receptionAction and preview.status ne 'CANCELLED' and preview.status ne 'RESCHEDULED') or preview.cancellable}">
+                <form method="post"
+                      action="${pageContext.request.contextPath}${receptionAction ? '/reception/cancel' : '/cancel'}"
+                      data-confirm="Cancel this appointment permanently? This action cannot be undone.">
+                    <input type="hidden" name="_csrf" value="${csrfToken}">
+                    <input type="hidden" name="code" value="<c:out value='${preview.code}' />">
+                    <c:if test="${not empty param.returnTo}">
+                        <input type="hidden" name="returnTo" value="<c:out value='${param.returnTo}' />">
+                    </c:if>
+                    <div class="form-actions">
+                        <button class="btn btn-danger" type="submit">Cancel Appointment</button>
+                        <a class="btn btn-secondary" href="${pageContext.request.contextPath}${receptionAction ? '/reception/home' : '/home'}">Keep Appointment</a>
+                    </div>
+                </form>
+            </c:if>
+        </section>
+    </c:if>
+
+    <c:if test="${receptionAction and empty preview}">
+        <section class="card">
+            <div class="alert alert-warning">
+                Reception cancellation overrides the 1-hour cutoff and marks the appointment as CANCELLED while keeping history.
+            </div>
+            <form class="form-stack" method="post" action="${pageContext.request.contextPath}/reception/cancel"
+                  data-confirm="Cancel this appointment on behalf of the patient?">
+                <input type="hidden" name="_csrf" value="${csrfToken}">
+                <input type="hidden" name="code" value="<c:out value='${code}' />">
+                <c:if test="${not empty param.returnTo}">
+                    <input type="hidden" name="returnTo" value="<c:out value='${param.returnTo}' />">
+                </c:if>
+                <p>Target code: <strong><c:out value="${code}" /></strong></p>
+                <div class="form-actions">
+                    <button class="btn btn-danger" type="submit">Cancel Appointment</button>
+                    <a class="btn btn-secondary" href="${pageContext.request.contextPath}/reception/home">Keep Appointment</a>
+                </div>
+            </form>
+        </section>
+    </c:if>
+</main>
+<%@ include file="/WEB-INF/views/layout/footer.jspf" %>
+</body>
+</html>

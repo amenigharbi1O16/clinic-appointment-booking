@@ -24,7 +24,20 @@ import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.util.Properties;
 
-/** Creates repeatable development data after the application starts. */
+/**
+ * ============================================================
+ * MISSION
+ * ============================================================
+ *
+ * Development-only startup initializer (clinic.seed.enabled=true in dev profile; disabled in prod).
+ * Ensures only test staff login emails/accounts, medical specialties, and starter availability
+ * windows exist so QA and automated testing can sign in immediately without hardcoded patient
+ * appointments or static dashboard fixtures.
+ *
+ * Flow:
+ *   Container Startup -> DataSeeder (@Singleton @Startup)
+ *                          -> SpecialtyRepository / UserRepository / DoctorRepository / AvailabilitySlotRepository -> DB
+ */
 @Singleton
 @Startup
 public class DataSeeder {

@@ -33,6 +33,7 @@ erDiagram
     DOCTOR ||--o{ AVAILABILITY_SLOT : "defines"
     DOCTOR ||--o{ APPOINTMENT : "receives"
     USER |o--o{ APPOINTMENT : "bookedBy (optional)"
+    APPOINTMENT |o--o{ APPOINTMENT : "rescheduledTo (optional)"
 
     USER {
         long id PK
@@ -62,13 +63,14 @@ erDiagram
         long id PK
         long doctor_id FK
         long booked_by_id FK "nullable"
+        long rescheduled_to_id FK "nullable"
         string code UK
         datetime startTime
         datetime endTime
         string patientName
         string patientPhone
         string patientEmail
-        string status "BOOKED or CANCELLED"
+        string status "BOOKED, RECEPTION_ACTION_REQUIRED, RESCHEDULED, or CANCELLED"
         datetime createdAt
         boolean receptionActionRequired
     }
@@ -78,7 +80,8 @@ erDiagram
 - No Patient entity: patients have no account and are not reused between bookings, so their details live in `Appointment`. `PATIENT` is never a value of `User.role`.
 - `User` logs in with `email` (unique) instead of a separate username: one fewer field, and it is already unique and meaningful for staff.
 - `bookedBy` is null when the patient books through the form, and points to a receptionist when reception books on their behalf.
-- `receptionActionRequired` marks a `BOOKED` appointment that is not covered by the doctor's availability (or belongs to a deactivated doctor) and which reception must handle explicitly.
+- `status = RECEPTION_ACTION_REQUIRED` (paired with `receptionActionRequired = true`) marks a previously booked appointment no longer covered by the doctor's availability (or belonging to a deactivated doctor). It is hidden from active `BOOKED` schedules and must be cancelled or rescheduled explicitly by Reception.
+- `rescheduledTo` links a superseded `RESCHEDULED` appointment directly to its new active `BOOKED` replacement so audit history and patient status lookups remain consistent.
 
 ## 5. The hard part: time
 
@@ -89,8 +92,8 @@ Two appointments for the same doctor must never overlap. With half-open interval
 An appointment ending at 09:30 and another starting at 09:30 do not overlap. One ending at 10:00 and another starting at 09:30 do.
 
 **Which appointments block a slot:**
-- `CANCELLED` appointments never block, whoever cancelled them (patient, doctor or reception).
-- `BOOKED` appointments always block, **including those with `receptionActionRequired = true`**, until reception cancels or reschedules them. Otherwise, a slot still held by a patient could be booked again if the doctor restores the availability.
+- `CANCELLED`, `RESCHEDULED`, and `RECEPTION_ACTION_REQUIRED` appointments never block open slots and never remain displayed as active `BOOKED` consultations.
+- Only active `BOOKED` appointments reserve a slot on a doctor's calendar.
 
 **When is a slot bookable?** Only if both conditions hold: it is inside one of the doctor's availability slots, **and** it overlaps no `BOOKED` appointment.
 
@@ -100,18 +103,16 @@ An appointment ending at 09:30 and another starting at 09:30 do not overlap. One
 
 ## 6. Availability changes and affected appointments
 
-Availability only decides whether **new** bookings are accepted. An existing appointment is a separate commitment.
+Availability only decides whether **new** bookings are accepted and whether existing bookings still have valid schedule coverage.
 
 - A doctor or reception may remove or modify an availability slot, or deactivate a doctor.
-- Existing `BOOKED` appointments are never deleted or cancelled automatically.
-- **Recalculation rule.** After every availability change, the service recalculates `receptionActionRequired` for the doctor's future `BOOKED` appointments, in the same transaction as the change: covered by an availability slot gives `false`, not covered gives `true`. A deactivated doctor has no availability, so all their future `BOOKED` appointments are flagged.
-- **Restoring availability.** If the doctor restores the availability before reception has handled the appointment, the flag returns to `false` automatically and the appointment stays `BOOKED`. It disappears from reception's list of appointments to handle.
-- **Handling an affected appointment.** Reception contacts the patient, then either cancels the appointment or reschedules it.
-- **Rescheduling** keeps the original appointment as history (`status = CANCELLED`) and creates a new appointment for the new time.
-- When reception cancels an affected appointment, the final state is `status = CANCELLED` and `receptionActionRequired = false`.
+- Existing bookings are never silently deleted.
+- **Recalculation rule.** After every availability change (or doctor deactivation), `AvailabilityService.recalculateFutureFlags` updates uncovered future `BOOKED` appointments in the same transaction to `status = RECEPTION_ACTION_REQUIRED` and `receptionActionRequired = true`. Because only `BOOKED` rows count as active, conflicted bookings immediately stop showing as `BOOKED` on schedules and stop blocking open slots.
+- **Restoring availability.** If covering availability is restored before Reception cancels or reschedules the appointment — and no new `BOOKED` appointment overlaps that time — it automatically returns to `status = BOOKED` and `receptionActionRequired = false`.
+- **Handling an affected appointment.** Reception contacts the patient, then either cancels the appointment (`CANCELLED`, `receptionActionRequired = false`) or reschedules it via `AppointmentService.rescheduleForReception(...)`.
+- **Rescheduling** locks the doctor(s) deterministically, marks the original record `status = RESCHEDULED` (`receptionActionRequired = false`), persists a new `BOOKED` replacement appointment at the selected open slot, and sets `rescheduledTo` on the original record. Patient lookups via `/cancel?code=...` display the `RECEPTION_ACTION_REQUIRED` / `RESCHEDULED` / `CANCELLED` status accurately.
 - A deactivated doctor no longer appears in the public doctor list or open slots.
-- Reception's view is a list of `BOOKED` appointments with `receptionActionRequired = true`. No Notification or AvailabilityChange entity is needed: this is a service-level business rule.
-- **Trade-off.** If reception has already called the patient when the availability comes back, the patient was contacted unnecessarily. This is acceptable for a small clinic and avoids blocking the doctor.
+- **Role-isolated navigation.** Once authenticated, `DOCTOR` and `RECEPTION` users see only their own internal portal menus (`header.jspf`, `footer.jspf`, `doctor/profile.jsp`) with all public patient links removed; Reception `/reception/users` provides dedicated Doctor and Reception account creation forms and separated lists.
 
 ## 7. The two risks I worry about most
 

@@ -326,6 +326,14 @@ Parce que REST appartient à la couche d'interface. Le métier doit être centra
 
 Parce que la correction d'une réservation ne dépend pas seulement du résultat d'une requête isolée mais aussi de l'ordre des transactions concurrentes.
 
+### 31. Que devient un rendez-vous si le médecin retire ou modifie sa disponibilité ?
+
+Il ne reste jamais faussement affiché comme `BOOKED`. Dans la même transaction que la modification, `AvailabilityService.recalculateFutureFlags()` passe les rendez-vous futurs découverts au statut `RECEPTION_ACTION_REQUIRED` (`receptionActionRequired = true`). Comme seuls les statuts `BOOKED` comptent pour les plannings actifs et les créneaux disponibles, ces rendez-vous n'encombrent plus les horaires. La réception contacte le patient et choisit soit l'annulation (`CANCELLED`), soit la replanification atomique via `/reception/reschedule` (`RESCHEDULED` + nouveau `BOOKED` lié par `rescheduledTo`).
+
+### 32. Pourquoi masquer les menus publics après authentification `DOCTOR` ou `RECEPTION` ?
+
+Par clarté UX et séparation stricte des responsabilités : après login, un médecin ou un agent de réception travaille exclusivement dans son portail métier (`header.jspf`, `footer.jspf`, `doctor/profile.jsp`) sans liens externes patient, tandis que le serveur continue d'imposer l'accès et l'isolation IDOR côté filtres et services.
+
 ---
 
 # 11. Checklist finale

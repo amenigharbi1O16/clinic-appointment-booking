@@ -47,14 +47,14 @@ Elle contient notamment :
 
 ```text
 id
-username
+email
 passwordHash
+fullName
 role
+active
 ```
 
-Le mot de passe réel n'est jamais stocké.
-
-Seul le hash BCrypt est stocké.
+L'identifiant de connexion effectif est `email` (unique). Le mot de passe réel n'est jamais stocké : seul le hash BCrypt (`$2a$12$...`) est persisté. Les patients restent anonymes sans compte `User`.
 
 ---
 
@@ -180,13 +180,17 @@ Elle contient notamment :
 ```text
 id
 doctor
-start
-end
+bookedBy
+rescheduledTo
+startTime
+endTime
 patientName
 patientPhone
 patientEmail
-cancelCode
-status
+code
+status (BOOKED, RECEPTION_ACTION_REQUIRED, RESCHEDULED, CANCELLED)
+receptionActionRequired
+createdAt
 ```
 
 Le rendez-vous appartient à un médecin.

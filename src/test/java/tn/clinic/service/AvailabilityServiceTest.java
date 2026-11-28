@@ -73,7 +73,7 @@ class AvailabilityServiceTest {
         Doctor doctor = activeDoctor();
         when(doctors.findByIdForUpdate(3L, 5_000)).thenReturn(doctor);
         when(periods.findByDoctorAndInterval(3L, start, end)).thenReturn(List.of());
-        when(appointments.findFutureBookedByDoctor(3L, now)).thenReturn(List.of());
+        when(appointments.findFutureForAvailabilityCheck(3L, now)).thenReturn(List.of());
 
         service.addPeriod(reception, 3L, start, end);
 
@@ -98,7 +98,7 @@ class AvailabilityServiceTest {
     }
 
     @Test
-    void removingAvailabilityPreservesBookedAppointmentAndFlagsReceptionFollowUp() {
+    void removingAvailabilityMovesBookedAppointmentOutOfBookedToReceptionActionRequired() {
         AvailabilitySlot slot = new AvailabilitySlot();
         slot.setId(5L);
         slot.setDoctor(activeDoctor());
@@ -109,15 +109,91 @@ class AvailabilityServiceTest {
         appointment.setStatus(AppointmentStatus.BOOKED);
         when(periods.findById(5L)).thenReturn(slot);
         when(doctors.findByIdForUpdate(3L, 5_000)).thenReturn(activeDoctor());
-        when(appointments.findFutureBookedByDoctor(3L, now)).thenReturn(List.of(appointment));
+        when(appointments.findFutureForAvailabilityCheck(3L, now)).thenReturn(List.of(appointment));
         when(periods.existsCoveringInterval(3L, appointmentStart, appointmentStart.plusMinutes(30)))
                 .thenReturn(false);
 
         service.removePeriod(reception, 5L);
 
         verify(periods).delete(slot);
-        assertEquals(AppointmentStatus.BOOKED, appointment.getStatus());
+        assertEquals(AppointmentStatus.RECEPTION_ACTION_REQUIRED, appointment.getStatus());
         assertTrue(appointment.isReceptionActionRequired());
+    }
+
+    @Test void restoringAvailabilityHealsConflictUnlessAnotherBookingTookTheSlot() {
+        Doctor doctor = activeDoctor();
+        LocalDateTime start = now.plusHours(3);
+        Appointment conflict = new Appointment();
+        conflict.setStartTime(start);
+        conflict.setEndTime(start.plusMinutes(30));
+        conflict.setStatus(AppointmentStatus.RECEPTION_ACTION_REQUIRED);
+        conflict.setReceptionActionRequired(true);
+
+        when(doctors.findByIdForUpdate(3L, 5_000)).thenReturn(doctor);
+        when(periods.findByDoctorAndInterval(3L, start.minusHours(1), start.plusHours(1))).thenReturn(List.of());
+        when(appointments.findFutureForAvailabilityCheck(3L, now)).thenReturn(List.of(conflict));
+        when(periods.existsCoveringInterval(3L, start, start.plusMinutes(30))).thenReturn(true);
+        when(appointments.countOverlapping(3L, start, start.plusMinutes(30))).thenReturn(0L);
+
+        service.addPeriod(reception, 3L, start.minusHours(1), start.plusHours(1));
+
+        assertEquals(AppointmentStatus.BOOKED, conflict.getStatus());
+        assertFalse(conflict.isReceptionActionRequired());
+    }
+
+    @Test void doctorMayUpdateOwnAvailabilityPeriodWithoutSiblingOverlap() throws Exception {
+        inject("authorizationService", new AuthorizationService());
+        Doctor doctor = activeDoctor();
+        AvailabilitySlot existing = new AvailabilitySlot();
+        existing.setId(5L);
+        existing.setDoctor(doctor);
+        existing.setStartTime(now.plusHours(1));
+        existing.setEndTime(now.plusHours(3));
+
+        when(doctors.findByUserId(30L)).thenReturn(doctor);
+        when(doctors.findByIdForUpdate(3L, 5_000)).thenReturn(doctor);
+        when(periods.findById(5L)).thenReturn(existing);
+        when(periods.findByDoctorAndInterval(eq(3L), any(), any())).thenReturn(List.of(existing));
+        when(appointments.findFutureForAvailabilityCheck(eq(3L), any())).thenReturn(List.of());
+
+        service.updatePeriod(new Actor(30L, "doctor@example.test", Role.DOCTOR),
+                5L, now.plusHours(2), now.plusHours(5));
+
+        assertEquals(now.plusHours(2), existing.getStartTime());
+        assertEquals(now.plusHours(5), existing.getEndTime());
+    }
+
+    @Test void updatePeriodRejectsOverlappingSiblingOrForeignDoctor() throws Exception {
+        inject("authorizationService", new AuthorizationService());
+        Doctor doctor = activeDoctor();
+        AvailabilitySlot existing = new AvailabilitySlot();
+        existing.setId(5L);
+        existing.setDoctor(doctor);
+        existing.setStartTime(now.plusHours(1));
+        existing.setEndTime(now.plusHours(3));
+        AvailabilitySlot sibling = new AvailabilitySlot();
+        sibling.setId(6L);
+        sibling.setDoctor(doctor);
+        sibling.setStartTime(now.plusHours(4));
+        sibling.setEndTime(now.plusHours(6));
+
+        when(doctors.findByIdForUpdate(3L, 5_000)).thenReturn(doctor);
+        when(periods.findById(5L)).thenReturn(existing);
+        when(periods.findByDoctorAndInterval(eq(3L), any(), any())).thenReturn(List.of(existing, sibling));
+
+        assertThrows(AvailabilityConflictException.class, () -> service.updatePeriod(
+                reception, 5L, now.plusHours(2), now.plusHours(5)));
+
+        User foreignUser = new User();
+        foreignUser.setId(99L);
+        foreignUser.setRole(Role.DOCTOR);
+        Doctor foreignDoctor = new Doctor();
+        foreignDoctor.setId(9L);
+        foreignDoctor.setUser(foreignUser);
+        when(doctors.findByUserId(99L)).thenReturn(foreignDoctor);
+
+        assertThrows(tn.clinic.service.exception.ForbiddenOperationException.class, () -> service.updatePeriod(
+                new Actor(99L, "other@example.test", Role.DOCTOR), 5L, now.plusHours(2), now.plusHours(3)));
     }
 
     private Doctor activeDoctor() {

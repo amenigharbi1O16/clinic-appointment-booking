@@ -202,7 +202,7 @@ Le service ne fait pas confiance à la liste de créneaux affichée : elle a pu 
 | 3 | Prend le verrou pessimiste de la ligne Doctor avec DoctorRepository.findByIdForUpdate(). | Sérialise les réservations et modifications d’horaires de ce médecin. |
 | 4 | Vérifie que le médecin et son compte existent et sont actifs. Calcule endTime depuis consultationMinutes. | Un rendez-vous doit respecter le médecin choisi et sa durée réelle. |
 | 5 | Vérifie que le rendez-vous entier est dans une disponibilité et ne traverse pas minuit. | Il ne suffit pas que le seul début soit disponible. |
-| 6 | Cherche un Appointment BOOKED qui chevauche. CANCELLED ne bloque pas. | Vérifie la règle centrale juste avant l’écriture. |
+| 6 | Cherche un Appointment BOOKED qui chevauche. CANCELLED, RESCHEDULED et RECEPTION_ACTION_REQUIRED ne bloquent pas. | Vérifie la règle centrale juste avant l’écriture. |
 | 7 | Si la réservation vient de la réception, revalide son compte actif; génère un code d’annulation aléatoire. | Le compte ne doit pas être désactivé entre le login et cette requête; le code sert de secret pour l’annulation publique. |
 | 8 | Crée Appointment en statut BOOKED, avec patient, médecin, horaires et éventuellement bookedBy; fait persist via AppointmentRepository. | Une seule écriture enregistre le rendez-vous complet. |
 | 9 | Retourne BookingConfirmation, un record de présentation, au Servlet. | La JSP reçoit seulement les valeurs nécessaires, pas une entité JPA ouverte. |
@@ -235,13 +235,13 @@ AppointmentService.cancel(code) est l’annulation publique du patient :
 
 1. recherche le rendez-vous par code secret;
 2. renvoie une erreur 404 si le code est vide ou inconnu;
-3. si le rendez-vous est déjà CANCELLED, ne fait rien — c’est une opération idempotente;
-4. refuse l’annulation si l’heure courante est après startTime moins une heure;
-5. sinon met status à CANCELLED et retire le flag de suivi.
+3. si le rendez-vous est déjà `CANCELLED`, ne fait rien — c’est une opération idempotente; si le rendez-vous est déjà `RESCHEDULED`, rejette avec `409 Conflict` (`AppointmentConflictException`);
+4. refuse l’annulation patient si l’heure courante est après `startTime` moins une heure;
+5. sinon met `status` à `CANCELLED` et retire le flag `receptionActionRequired`.
 
-À l’instant exact de la limite (startTime − 1 heure), l’annulation est encore acceptée. À moins d’une heure, elle est refusée.
+À l’instant exact de la limite (`startTime − 1 heure`), l’annulation est encore acceptée. À moins d’une heure, elle est refusée.
 
-AppointmentService.cancelForReception(actor, code) exige RECEPTION et permet à la réception d’annuler un rendez-vous signalé, sans appliquer le cutoff d’annulation autonome du patient. Dans les deux cas, la modification de l’entité gérée est transactionnelle.
+`AppointmentService.cancelForReception(actor, code)` exige `RECEPTION` et permet à la réception d’annuler un rendez-vous `BOOKED` ou `RECEPTION_ACTION_REQUIRED` sans appliquer le cutoff d’annulation autonome du patient. De même, `AppointmentService.rescheduleForReception(actor, appointmentId, targetDoctorId, newStartTime)` verrouille les fiches médecin concernées en ordre croissant d’ID (prévention de deadlock), bascule l’ancien rendez-vous à `status = RESCHEDULED` (`receptionActionRequired = false`), crée un nouveau rendez-vous `BOOKED` sur le créneau libre sélectionné et lie `rescheduledTo`. Dans les deux cas, les écritures partagent la même transaction.
 
 ### 4.5 Calcul des créneaux
 
@@ -262,7 +262,7 @@ Ce calcul sert à afficher les candidats. book() recommence les vérifications s
 
 AvailabilityService ajoute ou supprime une période, vérifie qu’elle est valide, dans la même journée, et ne chevauche pas une autre disponibilité. Il prend le même verrou Doctor que la réservation.
 
-**Choix réel de ce projet, à distinguer de l’option simple du guide :** si une disponibilité est supprimée et qu’un rendez-vous BOOKED n’est plus couvert, le service ne supprime et n’annule pas automatiquement le rendez-vous. Il le conserve et place receptionActionRequired à true. La réception le voit, contacte le patient, puis l’annule ou le replanifie. Si une disponibilité couvrante revient avant que le cas soit traité, le flag repasse à false.
+**Choix réel de ce projet :** si une disponibilité est modifiée/supprimée (ou si le médecin est désactivé) et qu’un rendez-vous futur n’est plus couvert, le service ne le supprime jamais silencieusement mais ne le laisse plus faussement en statut `BOOKED`. `AvailabilityService.recalculateFutureFlags()` passe son statut à `RECEPTION_ACTION_REQUIRED` et `receptionActionRequired = true` dans la même transaction. Parce que les plannings actifs et la disponibilité ne prennent en compte que `status = BOOKED`, ce rendez-vous disparaît immédiatement des créneaux/plannings actifs. La réception le voit dans `/reception/home` et `/reception/appointments`, contacte le patient, puis soit l’annule (`CANCELLED`) soit le replanifie atomiquement via `/reception/reschedule` (`RESCHEDULED` + nouveau `BOOKED` lié par `rescheduledTo`). Si une disponibilité couvrante est rétablie avant l’intervention de la réception et qu’aucun autre `BOOKED` ne chevauche l’intervalle, l’appointment repasse automatiquement en `BOOKED` (`receptionActionRequired = false`).
 
 Pourquoi ce choix : une réservation déjà donnée au patient est un engagement distinct de la plage de disponibilité future. Effacer la réservation ferait perdre cet engagement et pourrait permettre une nouvelle réservation sur la même heure. Le coût est que la réception doit consulter et traiter la liste des suivis.
 
@@ -291,13 +291,15 @@ Le modèle emploie LocalDateTime interprété dans la zone locale de la clinique
 | `AvailabilityServlet.doGet()` | `GET /doctor/availability`, `GET /reception/availability` | `date`, `doctorId` pour réception. | Appelle `AvailabilityService.periodsFor()`; prépare la liste de médecins pour réception; `forward` vers `doctor/availability.jsp`. |
 | `AvailabilityServlet.doPost()` | `POST /doctor/availability`, `POST /reception/availability` | `_csrf`, `operation=add/remove`, heures ou `slotId`, médecin/date. | Appelle `addPeriod()` ou `removePeriod()`; succès redirect/GET; erreur `forward` avec les erreurs. |
 | `ScheduleServlet.doGet()` | `GET /doctor/schedule`, `GET /reception/schedule` | `date`, `doctorId` facultatif pour réception. | Appelle `AppointmentService.scheduleFor(actor, ...)`; le service revalide rôle/propriété; `forward` vers `doctor/schedule.jsp`. |
-| `ReceptionHomeServlet.doGet()` | `GET /reception/home` | Aucune donnée obligatoire. | Appelle `AppointmentService.receptionFollowUps(actor)`; `forward` vers `reception/home.jsp`. |
-| `UserAdminServlet.doGet/doPost()` | `GET/POST /reception/users` | POST : `_csrf`, `operation`, champs du compte/activation. | GET charge les résumés; POST valide et délègue à `UserService`; succès PRG; erreur `forward` avec messages. |
+| `ReceptionHomeServlet.doGet()` | `GET /reception/home` | Aucune donnée obligatoire. | Appelle `receptionDashboard()`, `listStaff()`, `receptionFollowUps()` et `receptionAppointments()` ; `forward` vers `reception/home.jsp`. |
+| `ReceptionBookingServlet.doGet/doPost()` | `GET/POST /reception/book` | `specialtyId`, `doctorId`, `date`, `start`, champs patient. | Workflow guichet en 5 étapes réutilisant `BookingDraft` et `AppointmentService.book(actor, ...)` avec `bookedBy`. |
+| `ReceptionRescheduleServlet.doGet/doPost()` | `GET/POST /reception/reschedule` | `id`, `doctorId`, `date`, `startTime`. | GET charge le détail et les créneaux ; POST exécute `rescheduleForReception()` (`RESCHEDULED` + nouveau `BOOKED`) et redirige PRG vers `/reception/appointment?id=<newId>`. |
+| `UserAdminServlet.doGet/doPost()` | `GET/POST /reception/users` | POST : `_csrf`, `operation=createDoctor|createReception|create|edit|active`. | GET charge `doctorStaff` et `receptionStaff` ; POST valide avec clés d’erreur dédiées par formulaire et redirige PRG. |
 | `LoginServlet.doGet/doPost()` | `GET/POST /login` | POST : `_csrf`, email, mot de passe. | GET montre `login.jsp`; POST appelle `AuthService.authenticate()`, renouvelle session et crée `Actor`; erreur `forward`, succès redirect. |
 | `LogoutServlet.doPost()` | `POST /logout` | `_csrf`, session courante. | Invalide la session entière puis redirige vers `/login`. |
-| `PingServlet.doGet()` | `GET /ping` | Aucune. | Répond `pong` pour vérifier le contexte déployé; texte brut, pas de JSP. |
+| `PingServlet.doGet()` | `GET /ping` | Aucune. | Répond `Clinic application is running` (`200 text/plain`) pour vérifier le contexte déployé. |
 
-Le code n’a pas de ReceptionBookingServlet séparé : la réception utilise /doctors, /slots et /book comme le patient; le Servlet récupère son Actor de session et AppointmentService stocke bookedBy. Un même service applique alors la règle de réservation.
+La réception dispose de sa propre interface complète (`/reception/book`, `/reception/reschedule`, `/reception/doctors`, `/reception/users`) tout en partageant la logique transactionnelle centrale d’`AppointmentService` (aucune duplication des règles métier).
 
 ### 5.2 forward(), sendRedirect() et PRG
 
@@ -331,9 +333,10 @@ Les JSP sont des modèles HTML placés sous WEB-INF/views. WEB-INF empêche un a
 | `cancel-done.jsp` | Message de résultat consommé depuis `Flash`. | Confirme l’annulation; aucun POST n’est répété lors du refresh. |
 | `doctor/availability.jsp` | `date`, `doctorId`, `periods`, `doctors` pour réception, `errors`, `csrfToken`. | GET filtre la liste; POST `operation=add` avec début/fin ou `operation=remove` avec `slotId`. |
 | `doctor/schedule.jsp` | `date`, `doctorId`, `entries`, `doctors` pour réception, `error`, `csrfToken`. | GET demande le jour; réception choisit un médecin, le médecin ne choisit pas l’identifiant d’un autre profil. |
-| `reception/home.jsp` | `followUps`, message flash et acteur réception. | Lien vers `/reception/cancel?code=...` pour confirmer une action sur le suivi. |
-| `reception/users.jsp` | `staff`, `specialties`, `errors`, message, `csrfToken`. | POST `/reception/users`: `operation=create` ou `operation=active`; chaque formulaire inclut le token CSRF. |
-| `layout/header.jspf` | `sessionScope.userId`, rôle et `csrfToken`. | Montre la navigation adaptée et fournit le formulaire POST `/logout` protégé par CSRF. |
+| `reception/home.jsp` | `stats`, `registeredStaffCount`, `followUps`, `todayAppointments`, `csrfToken`. | Tableau de bord clinique temps réel ; liens `/reception/reschedule?id=...` et formulaire `/reception/cancel` pour chaque conflit `RECEPTION_ACTION_REQUIRED`. |
+| `reception/reschedule.jsp` | `detail`, `doctors`, `date`, `slotBoard`, `selectedStart`, `errors`, `csrfToken`. | Sélection guidée médecin/date/créneau ouvert et confirmation atomique de replanification vers `POST /reception/reschedule`. |
+| `reception/users.jsp` | `doctorStaff`, `receptionStaff`, `specialties`, `roleFilter`, `editUser`, `errors`, `csrfToken`. | Deux formulaires dédiés (`Create Doctor Account` et `Create Reception Account`) et deux listes correspondantes (`Doctor Accounts` et `Reception Accounts`) + édition/activation. |
+| `layout/header.jspf`, `footer.jspf` | `sessionScope.actor`, `sessionScope.role`, `activeNav`, `csrfToken`. | Isolation stricte des menus après connexion : un compte `DOCTOR` ou `RECEPTION` ne voit aucun lien patient externe (`Home`, `Find a Doctor`, `Specialties`, `Cancel Appointment`, `Book an Appointment`, `Staff Login`), uniquement les menus et actions de son rôle. |
 | `error/403.jsp`, `404.jsp`, `500.jsp` | Page générique et message non sensible préparé par le conteneur. | Affichage de l’erreur sans exposer exception, SQL ou stack trace. |
 
 Chaque valeur saisie et chaque sortie utilisateur sont affichées avec `c:out` dans les vues concernées. Les règles d’accès ne reposent pas sur le fait que la navigation cache un lien : les filtres/services contrôlent aussi la requête serveur.
@@ -507,7 +510,7 @@ Dans les tables ci-dessous, les chemins des packages de production sont relatifs
 | model/AvailabilitySlot.java | Période pendant laquelle un médecin prend de nouveaux rendez-vous. |
 | model/Appointment.java | Rendez-vous, coordonnées du patient, code secret, statut et flag réception. |
 | model/Role.java | Enum des rôles DOCTOR et RECEPTION. |
-| model/AppointmentStatus.java | Enum BOOKED/CANCELLED. Seuls les BOOKED bloquent un horaire. |
+| model/AppointmentStatus.java | Enum à 4 états : `BOOKED`, `RECEPTION_ACTION_REQUIRED`, `RESCHEDULED`, `CANCELLED`. Seuls les `BOOKED` bloquent un horaire et figurent au planning actif. |
 
 Les classes entités ont aussi les constructeurs et accesseurs nécessaires à JPA et aux services. Les commentaires au-dessus de leurs propriétés/méthodes indiquent le sens des relations et des valeurs; les accesseurs JavaBean n’embarquent pas la logique métier.
 
@@ -536,8 +539,8 @@ Les classes entités ont aussi les constructeurs et accesseurs nécessaires à J
 | `AppointmentRepository.findByCode(code)` | JPQL `a.code = :code`. | `AppointmentService.cancel()`, `nextUnusedCode()`. | Retrouve une annulation par secret ou vérifie que le code créé n’existe pas déjà. |
 | `AppointmentRepository.countOverlapping(doctorId, start, end)` | JPQL `BOOKED` avec `a.startTime < :requestedEnd` et `a.endTime > :requestedStart`. | `AppointmentService.book()`. | Nombre de rendez-vous qui occupent une partie de l’intervalle; un nombre supérieur à zéro provoque `OverlapException`. |
 | `AppointmentRepository.findActiveByDoctorAndDay(...)` | JPQL `BOOKED` et chevauchement avec la journée demandée, tri par début. | `SlotService.findOpenSlots()`, `AppointmentService.scheduleFor()`. | Rendez-vous actifs pour exclure les créneaux occupés ou préparer le planning. |
-| `AppointmentRepository.findFutureBookedByDoctor(id, now)` | JPQL `BOOKED`, futur, `JOIN FETCH` du médecin et de son compte. | `AvailabilityService.recalculateFutureFlags()`. | Rendez-vous à contrôler après une modification de disponibilité. |
-| `AppointmentRepository.findReceptionFollowUps(now)` | JPQL `BOOKED`, flag réception vrai, début futur; charge médecin/compte. | `AppointmentService.receptionFollowUps()`. | Liste affichée au tableau de suivi de la réception. |
+| `AppointmentRepository.findFutureForAvailabilityCheck(id, now)` | JPQL sur `BOOKED` et `RECEPTION_ACTION_REQUIRED` futurs, `JOIN FETCH` du médecin et de son compte. | `AvailabilityService.recalculateFutureFlags()`. | Rendez-vous à basculer vers `RECEPTION_ACTION_REQUIRED` ou restaurer vers `BOOKED` après changement de disponibilité. |
+| `AppointmentRepository.findReceptionFollowUps(now)` | JPQL `status = RECEPTION_ACTION_REQUIRED`, début futur; charge médecin/compte/spécialité. | `AppointmentService.receptionFollowUps()`. | Liste des conflits affichée au tableau de suivi de la réception. |
 | `AvailabilitySlotRepository.save(slot)` | `EntityManager.persist(slot)`. | `AvailabilityService.addPeriod()`, `DataSeeder`. | Enregistre la plage après contrôles; le seeder évite aussi les doublons. |
 | `AvailabilitySlotRepository.findById(id)` | Recherche JPA par clé primaire. | `AvailabilityService.removePeriod()`. | Période à vérifier puis à supprimer dans la transaction. |
 | `AvailabilitySlotRepository.delete(slot)` | `EntityManager.remove(slot)` sur une entité gérée. | `AvailabilityService.removePeriod()`. | Supprime la plage choisie; le service recalcule ensuite les suivis. |
@@ -648,9 +651,9 @@ Les requêtes REST et Web convergent vers AppointmentService/SlotService/DoctorS
 | WEB-INF/views/cancel.jsp et cancel-done.jsp | Saisie du code et résultat d’annulation. |
 | WEB-INF/views/doctor/availability.jsp | Formulaire et liste des périodes médecin/réception. |
 | WEB-INF/views/doctor/schedule.jsp | Planning autorisé médecin/réception. |
-| WEB-INF/views/reception/home.jsp | Tableau de suivis que la réception doit traiter. |
-| WEB-INF/views/reception/users.jsp | Comptes staff et formulaires de gestion. |
-| WEB-INF/views/layout/header.jspf | Navigation commune et formulaires partagés du layout. |
+| WEB-INF/views/reception/home.jsp, reschedule.jsp | Tableau de bord des conflits `RECEPTION_ACTION_REQUIRED` et workflow atomique de replanification. |
+| WEB-INF/views/reception/users.jsp | Formulaires dédiés `Create Doctor Account` / `Create Reception Account`, listes séparées et activation. |
+| WEB-INF/views/layout/header.jspf, footer.jspf | Navigation isolée par rôle (aucun menu patient affiché aux rôles `DOCTOR`/`RECEPTION`) et formulaire `/logout` CSRF. |
 | WEB-INF/views/error/403.jsp, 404.jsp, 500.jsp | Pages d’erreur contrôlées sans stack trace publique. |
 | WEB-INF/web.xml | Ordre des filtres, timeout et cookies de session, page d’accueil et pages d’erreur. |
 | WEB-INF/beans.xml | Active la découverte CDI dans l’application WAR. |
@@ -741,7 +744,7 @@ R1–R12 sont les critères d’évaluation du sujet du professeur; ce ne sont p
 
 | Étape locale | Résultat | Preuve actuelle | Point à finir ou à signaler au professeur |
 |---|---|---|---|
-| **Étape 3 — règles métier** | **PASS pour réservation, annulation, créneaux et concurrence H2/PostgreSQL jetable; PARTIAL au regard de la règle de suppression du guide.** | `AppointmentService` applique la transaction, le verrou, la disponibilité et l’overlap; les deux tests de concurrence H2/PostgreSQL observent un succès et un conflit. Le test H2 a échoué après retrait temporaire du verrou. Le schéma et les requêtes ciblées passent sur PostgreSQL 17.9. | La suppression d’une période conserve les réservations BOOKED et pose `receptionActionRequired` au lieu de refuser la suppression. Cette politique est documentée et testée, mais il faut confirmer que le professeur accepte ce choix par rapport au texte littéral du guide. La base PostgreSQL durable reste à vérifier. |
+| **Étape 3 — règles métier** | **Vérifié sur H2 et runtime WildFly `dev`.** | `AppointmentService` applique la transaction, le verrou pessimiste, la disponibilité, la détection d’overlap et `rescheduleForReception()`; `AvailabilityService.recalculateFutureFlags()` bascule immédiatement les réservations découvertes de `BOOKED` vers `RECEPTION_ACTION_REQUIRED`; `ConcurrentBookingTest` et `PostgreSqlConcurrentBookingTest` (opt-in) prouvent la protection concurrente. | En cas de suppression d’une disponibilité, le rendez-vous affecté passe en `RECEPTION_ACTION_REQUIRED` (et quitte les plannings/créneaux actifs) jusqu’à annulation ou replanification (`RESCHEDULED` + nouveau `BOOKED`) par la réception. La base PostgreSQL durable du serveur final reste externe (`CLINIC_PG_URL`). |
 | **Étape 4 — Web** | **PARTIAL : le parcours patient fonctionne par HTTP; la vérification visuelle exhaustive manque.** | Sur WildFly, le client avec cookie a suivi médecins → créneaux → formulaire → POST CSRF → code → formulaire d’annulation → résultat. Les redirects et pages JSP ont répondu correctement. | Inspecter visuellement les vues dans un navigateur et parcourir aussi les formulaires de disponibilités, comptes et erreurs. Le flux patient testé couvre le parcours critique, mais ne remplace pas ce contrôle d’interface. |
 | **Étape 5 — sécurité** | **PASS pour les contrôles applicatifs testés; PARTIAL pour la préparation production.** | Login/session, rôles/propriété, 401/403, refus CSRF et formulaires Web ont été testés; la WAR prod vérifie aussi les réponses REST 403 et 401 sur WildFly/PostgreSQL. BCrypt est utilisé; `AuthResourceTest` vérifie l’invalidation au logout. | HTTPS/TLS, cookie `Secure` depuis un vrai client HTTPS, secrets externes, limitation des tentatives, login valide/logout REST HTTP et vérification visuelle restent à vérifier. |
 

@@ -108,4 +108,20 @@ class DoctorRepositoryIntegrationTest extends JpaRepositoryIntegrationTestSuppor
         assertEquals(1, reloaded.getAppointments().size());
         assertEquals(appointment.getCode(), reloaded.getAppointments().get(0).getCode());
     }
+
+    @Test
+    void findsDoctorWithUserAndSpecialtyByUserIdAndCountsActiveDoctors() {
+        DoctorRepository repository = injectEntityManager(new DoctorRepository());
+        Doctor active = persistDoctorGraph();
+        Doctor inactive = persistDoctorGraph();
+        inactive.getUser().setActive(false);
+        entityManager.flush();
+        entityManager.clear();
+
+        Doctor loaded = repository.findByUserIdWithDetails(active.getUser().getId());
+        assertNotNull(loaded);
+        assertEquals(active.getUser().getFullName(), loaded.getUser().getFullName());
+        assertEquals(active.getSpecialty().getName(), loaded.getSpecialty().getName());
+        assertEquals(1L, repository.countActiveDoctors());
+    }
 }

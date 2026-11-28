@@ -12,7 +12,15 @@ import tn.clinic.web.util.CsrfTokens;
 
 import java.io.IOException;
 
-/** Rejects state-changing requests whose form/header token does not match the session token. */
+/**
+ * Rejects state-changing Web and REST requests lacking a matching session CSRF secret.
+ *
+ * <p><b>MISSION:</b> Protect all unsafe HTTP methods ({@code POST}, {@code PUT}, {@code PATCH},
+ * {@code DELETE}) against cross-site request forgery.<br>
+ * <b>Flow:</b> Executed after {@link SecurityFilter} -> validates {@code _csrf} form field or
+ * {@code X-CSRF-Token} header using constant-time comparison -> returns 403 JSON/HTML or forwards
+ * down the filter chain.</p>
+ */
 public class CsrfFilter implements Filter {
 
     /** No setup is needed for token validation. */

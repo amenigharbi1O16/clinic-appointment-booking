@@ -237,6 +237,21 @@ class RestApiHttpIntegrationTest {
         verify(appointmentService).scheduleFor(isNull(), eq(3L), eq(java.time.LocalDate.of(2026, 5, 13)));
     }
 
+    @Test
+    void unauthenticatedAndForbiddenScheduleErrorsMapTo401And403Json() throws Exception {
+        when(appointmentService.scheduleFor(isNull(), eq(3L), any()))
+                .thenThrow(new tn.clinic.service.exception.AuthenticationRequiredException());
+        HttpResponse<String> unauth = get("doctors/3/schedule?date=2026-05-13");
+        assertEquals(401, unauth.statusCode());
+        assertTrue(unauth.body().contains("UNAUTHORIZED"));
+
+        when(appointmentService.scheduleFor(isNull(), eq(4L), any()))
+                .thenThrow(new tn.clinic.service.exception.ForbiddenOperationException());
+        HttpResponse<String> forbidden = get("doctors/4/schedule?date=2026-05-13");
+        assertEquals(403, forbidden.statusCode());
+        assertTrue(forbidden.body().contains("FORBIDDEN"));
+    }
+
     private HttpResponse<String> get(String path) throws Exception {
         return client.send(HttpRequest.newBuilder(URI.create(baseUrl + path))
                         .header("Accept", "application/json").GET().build(),

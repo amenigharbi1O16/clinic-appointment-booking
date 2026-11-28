@@ -138,6 +138,35 @@ class UserServiceTest {
         assertTrue(onlyReceptionist.isActive());
     }
 
+    @Test void updateStaffUpdatesDoctorProfileAndRejectsUnauthorizedOrInvalidInput() {
+        var cardio = new tn.clinic.model.Specialty("Cardiology");
+        cardio.setId(2L);
+        User user = new User();
+        user.setId(20L);
+        user.setFullName("Dr. Before");
+        user.setRole(Role.DOCTOR);
+        Doctor doctor = new Doctor();
+        doctor.setId(3L);
+        doctor.setUser(user);
+        doctor.setConsultationMinutes(30);
+
+        when(users.findById(20L)).thenReturn(user);
+        when(specialties.findById(2L)).thenReturn(cardio);
+        when(doctors.findByUserId(20L)).thenReturn(doctor);
+        when(doctors.findByIdForUpdate(3L, 5_000)).thenReturn(doctor);
+
+        service.updateStaff(reception, 20L, "Dr. After", 2L, 45);
+        assertEquals("Dr. After", user.getFullName());
+        assertSame(cardio, doctor.getSpecialty());
+        assertEquals(45, doctor.getConsultationMinutes());
+
+        Actor docActor = new Actor(20L, "doc@example.test", Role.DOCTOR);
+        assertThrows(ForbiddenOperationException.class, () ->
+                service.updateStaff(docActor, 20L, "Blocked", 2L, 30));
+        assertThrows(IllegalArgumentException.class, () ->
+                service.updateStaff(reception, 20L, "Dr. Bad", 2L, 2));
+    }
+
     /** Injects test doubles into the unmanaged service instance. */
     private void inject(String name, Object value) throws ReflectiveOperationException {
         Field field = UserService.class.getDeclaredField(name);
