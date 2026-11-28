@@ -1,6 +1,6 @@
 # Entity-Relationship Diagram
 
-This diagram is based on the current JPA model. The ERD describes persistent entities and relations; service rules are implemented in the business layer and explained in [the Steps 3–5 guide](../docs_explanations/step-2-jpa.md).
+This diagram is based on the current JPA model. The ERD describes persistent entities and relations; service rules are implemented in the business layer and documented in [the Architecture guide](architecture.md).
 
 ## Diagram
 

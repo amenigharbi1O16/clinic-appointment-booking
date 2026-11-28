@@ -33,4 +33,5 @@ credentials.*
 # Step 9 export submitted outside the Git source repository
 /output/pdf/
 
+# Local step-by-step study notes (not pushed to Git)
 docs_explanations/

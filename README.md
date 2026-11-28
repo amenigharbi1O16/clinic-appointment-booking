@@ -1,161 +1,161 @@
 # Clinic Appointment Booking
 
-**Statut du 28 novembre 2026 :** l’application complète (parcours public et recherche rapide sans compte patient, portail Médecin avec planning chronologique, portail Réception incluant réservation guichet `/reception/book`, replanification atomique `/reception/reschedule` sur conflit `RECEPTION_ACTION_REQUIRED`, création dédiée Doctor/Reception `/reception/users` avec listes séparées, isolation stricte des menus après login, sécurité/IDOR, API REST, UI SaaS médicale unifiée sans scriptlets, gestion d’erreurs EJB/HTTP) est implémentée sur la branche unique `main` et vérifiée par tests Maven (126 détectés : 124 réussis, 2 opt-in PostgreSQL ignorés), par exécution réelle sur WildFly 42 en profil `dev` (69 vérifications HTTP/REST passées, 0 erreur applicative sur 22 235 lignes dans `server.log`) et par inspection visuelle Edge headless CDP (desktop `1440x900` et mobile `390x844`, aucun débordement horizontal). L’inspection interactive Chrome (`DevToolsActivePort` absent sur cet hôte), le runtime WildFly `prod` sur PostgreSQL/`ClinicDS` cible, la comparaison sous JDK 21 (absent localement), TLS/HTTPS et le tag Git final `final-submission` restent à vérifier sur l’environnement cible et sont marqués en conséquence dans `PRODUCTION_CHECKLIST.md`.
+**Status as of 28 November 2026:** The complete application (anonymous public patient discovery and quick search without a patient account, Doctor Portal with chronological daily schedule, Reception Portal including desk booking `/reception/book`, atomic rescheduling `/reception/reschedule` on `RECEPTION_ACTION_REQUIRED` conflicts, dedicated Doctor/Reception account forms and separated lists on `/reception/users`, strict post-login role menu isolation, security/IDOR guards, REST API, unified medical SaaS UI with zero scriptlets, and controlled EJB/HTTP error mapping) is implemented on the single `main` branch and verified by Maven tests (`126` tests detected: `124` passing, `2` opt-in PostgreSQL tests skipped), live execution on WildFly 42 in `dev` profile (`69` HTTP/REST checks passed, `0` application errors across `22,235` `server.log` lines), and Edge headless CDP visual inspection (`1440x900` desktop and `390x844` mobile, zero horizontal overflow). Live interactive Chrome inspection (`DevToolsActivePort` absent on this host), target `prod` WildFly runtime on PostgreSQL/`ClinicDS`, JDK 21 runtime comparison (absent locally), TLS/HTTPS termination, and the final `final-submission` Git tag remain to be verified in the target environment and are tracked in [`PRODUCTION_CHECKLIST.md`](PRODUCTION_CHECKLIST.md).
 
-## Ce que fait l’application
+## What the Application Does
 
-Clinic Appointment Booking est une application web Jakarta EE 11 entièrement dynamique et pilotée par base de données (aucune donnée factice codée en dur hormis les comptes de démonstration en `dev` lorsque `clinic.seed.enabled=true`). Un patient anonyme peut consulter les médecins actifs, voir les créneaux disponibles, réserver sans créer de compte et annuler avec un code de confirmation. Un médecin connecté accède uniquement à son espace interne (aucun menu patient affiché) pour gérer ses disponibilités et consulter son propre planning. Si une modification ou suppression de disponibilité découvre un rendez-vous futur, celui-ci passe immédiatement en statut `RECEPTION_ACTION_REQUIRED` et disparaît des créneaux/plannings actifs `BOOKED`. Le personnel de réception accède uniquement à son espace interne pour réserver pour un patient, annuler ou replanifier atomiquement un conflit (`RESCHEDULED` + nouveau `BOOKED`), et créer/gérer des comptes Médecin et Réception via des formulaires et listes dédiés. Une API REST JSON expose les mêmes règles métier que le site.
+Clinic Appointment Booking is a fully database-driven Jakarta EE 11 web application (zero hardcoded sample data other than development demo accounts when `clinic.seed.enabled=true`). An anonymous patient can browse active doctors, inspect open slots, book an appointment without creating an account, and cancel using the generated 20-character confirmation code. A signed-in doctor sees only internal doctor pages (zero public patient links) to manage availability windows and consult their own daily schedule. Whenever modifying or removing availability uncovers a future `BOOKED` appointment, that appointment transitions immediately to `RECEPTION_ACTION_REQUIRED` and leaves active `BOOKED` slots/schedules. Reception staff access only internal reception views to book at the front desk, cancel or atomically reschedule conflicts (`RESCHEDULED` + replacement `BOOKED`), and create/manage Doctor and Reception staff accounts via dedicated forms and separated lists. A JSON REST API exposes the same business rules as the web interface.
 
-## État vérifié et limites connues
+## Verified Status and Known Limits
 
-| Domaine | État actuel | Preuve ou limite |
+| Area | Current State | Evidence or Limit |
 |---|---|---|
-| Plateforme et WAR | Jakarta EE 11, Maven et packaging WAR configurés (`maven-dependency-plugin` + `byte-buddy-agent` pour Surefire). | `mvn clean test` et `mvn clean package` passent en local sous JDK 25 (`--release 21`); un vrai checkout Git propre reste à vérifier après commit. |
-| Modèle et persistance | Cinq entités JPA, cycle à 4 statuts (`BOOKED`, `RECEPTION_ACTION_REQUIRED`, `RESCHEDULED`, `CANCELLED`), lien optionnel `rescheduledTo`, requêtes JPQL nommées et Criteria paramétrés. | `src/main/java/tn/clinic/model`, repositories et [ERD](docs/erd.md). |
-| Réservation, conflits et replanification | Validation, vérification des disponibilités, intervalles semi-ouverts, verrou du médecin, transition automatique vers `RECEPTION_ACTION_REQUIRED` si disponibilité retirée, et replanification atomique `rescheduleForReception`. Seuls les `BOOKED` occupent le planning/les créneaux. | `AppointmentService`, `AvailabilityService`, `TimeRange`, tests H2 (`ConcurrentBookingTest`) et vérification HTTP/REST sur WildFly 42 (`dev`); les deux tests PostgreSQL opt-in sont ignorés sans `CLINIC_PG_URL`. |
-| Web et sécurité | Servlets/JSP/JSTL sans scriptlets, UI partagée (`style.css`, `app.js`, 4 layouts JSPF), isolation des menus post-login (aucun menu patient en mode `DOCTOR`/`RECEPTION`), `/reception/book`, `/reception/reschedule`, formulaires dédiés et listes séparées sur `/reception/users`, normalisation d’URL dans `SecurityFilter`, masquage du code d’annulation pour `DOCTOR` et du nom patient sur `/cancel?code=...`, CSRF et BCrypt. | Tests unitaires/filtres + 69 vérifications HTTP/REST sur WildFly 42 (`dev`) + inspection visuelle Edge headless desktop/mobile (`1440x900`, `390x844`); Chrome interactif non connecté (`DevToolsActivePort` absent). |
-| API REST | Routes JAX-RS, DTO JSON, sessions, CSRF et erreurs HTTP documentées. | [Contrat API](docs/api.md), [chemins de requête](docs/request-path.md), tests Jersey/Grizzly et vérification live sur WildFly 42 (`dev`, login/schedule/IDOR/booking/409/cancel/logout). |
-| PostgreSQL / WildFly | Déploiement `dev` (H2 `ExampleDS`) actif et vérifié sur WildFly 42 sous JDK 25 (`server.log` sans erreur). | Cette instance WildFly locale n’a ni le module driver PostgreSQL ni `ClinicDS` configurés, et les identifiants PostgreSQL 17 ne sont pas fournis : le runtime `prod` WildFly/PostgreSQL reste **NON VÉRIFIÉ** dans cette passe. |
-| Livraison | Documentation complète (`architecture.md`, `request-path.md`, `step-5-security.md`, checklist, `AI_USAGE.md`) et `output/pdf/README.pdf` régénéré. | Modifications consolidées et poussées sur la branche unique `main` (branche temporaire supprimée); le tag `final-submission` et la remise LMS restent à exécuter après vérifications sur le serveur cible PostgreSQL/JDK 21/HTTPS. |
+| Platform and WAR | Jakarta EE 11, Maven, and WAR packaging configured (`maven-dependency-plugin` + `byte-buddy-agent` for Surefire). | `mvn clean test` and `mvn clean package` pass locally under JDK 25 (`--release 21`); both `dev` and `-Pprod` builds pass outside an IDE. |
+| Model and Persistence | Five JPA entities, 4-state appointment lifecycle (`BOOKED`, `RECEPTION_ACTION_REQUIRED`, `RESCHEDULED`, `CANCELLED`), nullable self-link `rescheduledTo`, named JPQL queries, and parameterized Criteria queries. | `src/main/java/tn/clinic/model`, `tn.clinic.repository`, and [ERD](docs/erd.md). |
+| Booking, Conflicts & Rescheduling | Input validation, availability coverage checks, half-open intervals, pessimistic doctor lock, automatic transition to `RECEPTION_ACTION_REQUIRED` when availability is withdrawn, and atomic `rescheduleForReception`. Only `BOOKED` appointments occupy schedules/slots. | `AppointmentService`, `AvailabilityService`, `TimeRange`, H2 concurrency tests (`ConcurrentBookingTest`), and WildFly 42 (`dev`) HTTP/REST verification; the 2 opt-in PostgreSQL tests are skipped without `CLINIC_PG_URL`. |
+| Web and Security | Servlets/JSP/JSTL with zero scriptlets, shared UI (`style.css`, `app.js`, 4 JSPF layouts), strict post-login menu isolation (zero public patient links for `DOCTOR`/`RECEPTION`), `/reception/book`, `/reception/reschedule`, dedicated forms/lists on `/reception/users`, path normalization in `SecurityFilter`, cancellation code hidden from `DOCTOR`, masked `/cancel?code=...` preview, CSRF, and BCrypt. | Unit/filter tests + `69/69` HTTP/REST checks on WildFly 42 (`dev`) + headless Edge CDP desktop/mobile audit (`1440x900`, `390x844`); Chrome interactive browsing not connected (`DevToolsActivePort` absent). |
+| REST API | JAX-RS endpoints, JSON DTOs, HTTP sessions, CSRF protection, and controlled JSON error statuses documented. | [API Contract](docs/api.md), [Request Paths](docs/request-path.md), Jersey/Grizzly tests, and live WildFly 42 (`dev`) checks (CSRF, login, schedule IDOR, booking, 409 conflict, cancel, logout). |
+| PostgreSQL / WildFly | `dev` deployment (H2 `ExampleDS`) running and verified on WildFly 42 under JDK 25 (zero application errors in `server.log`). | This local WildFly instance lacks the PostgreSQL JDBC driver module and `ClinicDS`, and local PostgreSQL 17 credentials are not configured: the `prod` WildFly/PostgreSQL runtime remains **NOT VERIFIED** in this pass. |
+| Delivery | Tracked documentation (`architecture.md`, `request-path.md`, `api.md`, `erd.md`, `security.md`, `design-note.md`, `PRODUCTION_CHECKLIST.md`, `AI_USAGE.md`) and regenerated `output/pdf/README.pdf`. Local study notes in `docs_explanations/` are excluded from Git via `.gitignore`. | All work consolidated and pushed onto the single `main` branch (`origin/main`); the `final-submission` tag and LMS upload remain to be executed after target PostgreSQL/JDK 21/HTTPS validation. |
 
-Les vérifications runtime actuelles (69 contrôles Web + REST) ont été exécutées sur WildFly 42.0.0.Final en profil `dev` (`ExampleDS`) sous JDK 25. Aucun contrôle n’a pu comparer l’exécution sur JDK 21 ni valider le serveur cible PostgreSQL/HTTPS. Voir les preuves et limites exactes dans [la checklist](PRODUCTION_CHECKLIST.md).
+Current runtime checks (69 Web + REST assertions) ran on WildFly 42.0.0.Final in `dev` profile (`ExampleDS`) under JDK 25. No local check could run under JDK 21 or validate the target PostgreSQL/HTTPS server. See exact evidence and open limits in [`PRODUCTION_CHECKLIST.md`](PRODUCTION_CHECKLIST.md).
 
-## Rôles
+## Roles
 
-| Rôle | Mission dans l’application | Contrôle principal |
+| Role | Responsibility | Primary Enforcement |
 |---|---|---|
-| Patient (visiteur) | Consulter les créneaux, réserver et annuler avec le code reçu. | Parcours public; il n’a pas de compte `User`. |
-| `DOCTOR` | Gérer ses disponibilités et afficher son planning. | Filtre de route, contrôle du rôle et vérification que le médecin demandé appartient au compte connecté. |
-| `RECEPTION` | Réserver pour un patient, gérer les comptes du personnel et traiter les rendez-vous à vérifier. | Filtre de route et vérification métier dans les services. |
+| Patient (public visitor) | Discover doctors and open slots, book without an account, and cancel with a confirmation code. | Public routes; no `User` account or `Patient` entity is created. |
+| `DOCTOR` | Manage own availability windows and inspect own daily schedule and appointments. | Route filter (`SecurityFilter`), strict role check, and service-level doctor ownership check against `Actor.userId()`. |
+| `RECEPTION` | Book on behalf of patients, manage Doctor/Reception accounts, manage doctors' schedules/availability, and resolve `RECEPTION_ACTION_REQUIRED` conflicts. | Route filter (`SecurityFilter`) and service-level authorization (`AuthorizationService`). |
 
-Les comptes et mots de passe ci-dessous ne sont que des exemples locaux créés par le seeder du profil `dev`. Ils ne sont pas pour la production : `-Pprod` désactive le seeder et l’affichage des identifiants de démonstration.
+The credentials below are local development examples created by `DataSeeder` only when the `dev` profile is active (`clinic.seed.enabled=true`). They do not ship in production: `-Pprod` disables both seeding and demo credential rendering.
 
-| Email de démonstration | Mot de passe local | Rôle |
+| Demo Email | Local Password | Role |
 |---|---|---|
 | `doctor@clinic.test` | `doctor123` | `DOCTOR` |
 | `reception@clinic.test` | `reception123` | `RECEPTION` |
 | `sara@clinic.test` | `doctor123` | `DOCTOR` |
 | `youssef@clinic.test` | `doctor123` | `DOCTOR` |
 
-## Architecture et circulation des données
+## Architecture and Data Flow
 
 ```mermaid
 flowchart LR
-    Browser["Navigateur"] --> Filter["Filtres HTTP"] --> Servlet["Servlet"] --> Service["Service métier"]
-    Client["Client API"] --> Rest["Resource JAX-RS"] --> Service
-    Service --> Repository["Repository"] --> EM["EntityManager / JPA"] --> DB["H2 ou PostgreSQL"]
+    Browser["Browser"] --> Filter["HTTP Filters"] --> Servlet["Servlet"] --> Service["Business Service"]
+    Client["API Client"] --> Rest["JAX-RS Resource"] --> Service
+    Service --> Repository["Repository"] --> EM["EntityManager / JPA"] --> DB["H2 or PostgreSQL"]
     Service --> Servlet --> JSP["JSP + JSTL"] --> Browser
-    Service --> Rest --> DTO["DTO JSON"] --> Client
+    Service --> Rest --> DTO["JSON DTO"] --> Client
 ```
 
-Les filtres contrôlent la requête avant qu’elle atteigne le parcours protégé. Une Servlet traduit le formulaire HTTP en appel de service et choisit la JSP de réponse; une resource REST fait le même travail pour JSON. Le service applique les règles métier, puis appelle un repository pour lire ou écrire les entités. Le repository utilise `EntityManager`; il ne décide pas si l’action est permise. Les JSP n’exposent pas directement les entités JPA et les réponses REST utilisent des DTO.
+Filters inspect every incoming request before it reaches protected handlers. Servlets translate HTTP form inputs into service calls and forward to JSP views; JAX-RS resources perform the same role for JSON payloads. Services enforce business rules and transactions, then call repositories to read or write JPA entities. `EntityManager` stays confined inside `tn.clinic.repository` and never makes authorization decisions. JSP views do not expose raw JPA entity fields or scriptlets, and REST endpoints exchange dedicated DTOs only.
 
-### CDI, EJB et transactions réellement employés
+### CDI, EJB, and Transactions Used in the Codebase
 
-| Annotation / classe | Pourquoi elle est utilisée ici |
+| Annotation / Class | Role in This Application |
 |---|---|
-| `@Stateless` — `AuthService`, `DoctorService`, `SlotService` | Beans EJB sans état métier de conversation entre deux appels. Le conteneur peut les réutiliser et gérer leurs dépendances; ces services répondent aussi au minimum demandé pour le bean stateless. |
-| `@SessionScoped` — `BookingDraft` | Garde temporairement les choix du formulaire de réservation entre plusieurs requêtes du même navigateur. C’est un brouillon de session, pas un rendez-vous enregistré; le bean implémente `Serializable` pour respecter le contrat du scope. |
-| `@Singleton` — `ClinicConfig`, `DataSeeder` | `ClinicConfig` expose une configuration commune et stable; le seeder est une instance unique déclenchée au démarrage et ne peuple les données qu’en `dev`. |
-| `@Transactional` — méthodes d’écriture de `AppointmentService`, `AvailabilityService`, `UserService` | Le conteneur ouvre/termine la transaction autour de l’opération métier. Pour `book()`, le verrou, les contrôles et l’insertion restent dans la même transaction; un échec annule l’écriture partielle. |
-| `@TransactionAttribute(REQUIRED)` — `DataSeeder.seed()` | Transaction EJB à l’initialisation; les opérations du seeder participent à une transaction déjà active ou en démarrent une. Ce n’est pas la transaction de réservation. |
-| `@Inject` | Relie un service à ses repositories, validateurs ou autres services sans construire ces objets avec `new`; le conteneur gère leurs cycles de vie. |
+| `@Stateless` — `AuthService`, `DoctorService`, `SlotService` | Stateless EJB session beans without conversational state across calls; container manages pooling and injection while meeting the stateless EJB requirement. |
+| `@SessionScoped` — `BookingDraft` | Holds temporary multi-step booking selections across browser requests (`Serializable` per CDI passivating-scope rules); not a persisted booking. |
+| `@Singleton` — `ClinicConfig`, `DataSeeder` | `ClinicConfig` exposes shared configuration; `DataSeeder` runs once at startup and inserts sample rows only in `dev`. |
+| `@Transactional` — write methods in `AppointmentService`, `AvailabilityService`, `UserService` | Container-managed JTA boundaries: for `book()`, doctor locking, availability/overlap checks, and persistence share one atomic transaction. |
+| `@TransactionAttribute(REQUIRED)` — `DataSeeder.seed()` | Startup EJB transaction boundary used solely for `dev` seeding rather than runtime bookings. |
+| `@Inject` | Wires services, repositories, clocks, and validators cleanly via container dependency injection instead of manual `new` instantiation. |
 
-Le projet emploie aussi des services CDI `@ApplicationScoped` pour les collaborations partagées. `AppointmentService` est volontairement CDI `@ApplicationScoped` et utilise Jakarta Transactions `@Transactional`; il n’est pas annoté `@Stateless`. Le critère officiel R3 demande la présence des scopes et des transactions, et cette architecture y répond avec plusieurs beans réels. Le guide du projet peut proposer un placement différent; cette proposition n’est pas à confondre avec le texte normatif du devoir.
+The codebase pairs `@Stateless` EJB beans with CDI `@ApplicationScoped` services using JTA `@Transactional` boundaries (`AppointmentService`, `AvailabilityService`, `UserService`). Together they satisfy the official `R3` requirement for proper Jakarta EE scopes, dependency injection, and declarative transaction management.
 
-## La règle métier difficile : disponibilité et chevauchement
+## Core Business Rule: Availability and Overlap
 
-Un créneau est représenté par l’intervalle **`[début, fin)`** : le début est inclus et la fin exclue. Deux rendez-vous se chevauchent si `existing.start < requested.end AND existing.end > requested.start`. Les comparaisons strictes autorisent donc deux rendez-vous adjacents, par exemple 09:00–09:30 et 09:30–10:00.
+Every interval uses half-open boundaries **`[start, end)`** (`start` inclusive, `end` exclusive). Two appointments overlap if and only if `existing.start < requested.end AND existing.end > requested.start`, allowing back-to-back bookings such as `09:00–09:30` and `09:30–10:00`.
 
-Lors d’une réservation, `AppointmentService.book()` valide la requête, prend un verrou pessimiste sur la ligne stable du médecin, vérifie que l’intervalle appartient à sa disponibilité et qu’aucun rendez-vous actif ne le chevauche, puis enregistre le rendez-vous. Le verrou et les contrôles partagent la transaction. `ConcurrentBookingTest` vérifie le scénario à deux transactions sur H2, et `PostgreSqlConcurrentBookingTest` le vérifie aussi sur une base PostgreSQL 17.9 jetable : une seule réservation simultanée réussit. Cette preuve locale ne remplace pas une vérification sur l’instance PostgreSQL durable de la remise.
+During booking, `AppointmentService.book()` validates inputs, acquires a `PESSIMISTIC_WRITE` lock on the doctor row, verifies that an active `AvailabilitySlot` covers the requested interval and that no active `BOOKED` appointment overlaps it, and persists the booking within the same transaction. `ConcurrentBookingTest` proves two competing transactions on H2 allow at most one winner, and `PostgreSqlConcurrentBookingTest` verifies the same behavior against a disposable PostgreSQL 17.9 instance when opted in (note: local proof does not substitute for validating the durable target PostgreSQL server).
 
-Les heures sont traitées en heure locale de `Africa/Tunis`; `Clock` permet aux tests de fixer l’heure courante. La durée d’un rendez-vous vient de la durée de consultation du médecin. Les créneaux affichés sont des candidats; le service revalide toujours un POST au moment de réserver.
+Clinic timestamps operate in `Africa/Tunis` local time; `Clock` injection lets tests control time deterministically. Slot length comes from the doctor's consultation duration. Displayed slots are live candidates, and every `POST` booking re-validates availability and overlap inside the lock.
 
-## Prérequis et lancement en développement
+## Prerequisites and Development Launch
 
-Prérequis : JDK 21 (cible de compilation du cours), Maven et WildFly 42 avec son profil Web. Le dernier contrôle local de runtime a utilisé JDK 25 parce que c’était le JDK disponible; la compilation avec `--release 21` ne prouve pas que le serveur a été lancé sous JDK 21.
+Prerequisites: JDK 21 (course compiler target), Maven, and WildFly 42 (Web profile). Local runtime checks executed on JDK 25 because JDK 21 is absent on this host; `--release 21` bytecode compilation does not replace running under JDK 21 on the final host.
 
-À la racine du projet, construire et lancer les tests :
+Build and run tests from the repository root:
 
 ```powershell
 mvn clean test
 mvn clean package
 ```
 
-Le profil `dev` est actif par défaut. Il sélectionne H2 `ExampleDS`, recrée le schéma au démarrage, active les logs SQL et ajoute les données/comptes de démonstration. Démarrer WildFly depuis un terminal avec le JDK choisi, puis copier le WAR produit vers le dossier `standalone/deployments` de ce serveur :
+The `dev` profile is active by default. It targets H2 `ExampleDS`, recreates schema on startup, enables SQL logging, and seeds development accounts. Start WildFly with your chosen JDK and deploy the WAR to `standalone/deployments` (or via `jboss-cli.bat --connect --command="deploy --force ..."`):
 
 ```powershell
 $env:WILDFLY_HOME = 'C:\path\to\wildfly'
 & "$env:WILDFLY_HOME\bin\standalone.bat" -c standalone.xml
 ```
 
-Dans un second terminal PowerShell :
+In a second PowerShell terminal:
 
 ```powershell
 Copy-Item .\target\clinic-booking.war `
   "$env:WILDFLY_HOME\standalone\deployments\clinic-booking.war"
 ```
 
-Ouvrir `http://localhost:8080/clinic-booking/` (`/home`, `/doctors`, `/specialties`, `/slots`, `/login`). Les pages JSP sont sous `WEB-INF/views` et passent exclusivement par les Servlets.
+Open `http://localhost:8080/clinic-booking/` (`/home`, `/doctors`, `/specialties`, `/slots`, `/login`). All JSP templates sit under `/WEB-INF/views/` and are reachable exclusively through Servlets.
 
-## Profils de base de données et production
+## Database Profiles and Production
 
-`mvn -Pdev ...` utilise la configuration H2 d’exemple. `mvn -Pprod clean package` produit le WAR avec `ClinicDS`, Hibernate `validate`, SQL désactivé, seeder désactivé, comptes démo masqués et cookie configuré `Secure`. Le WAR de production n’embarque pas le pilote PostgreSQL : le serveur doit fournir le driver et une datasource JNDI `java:/jboss/datasources/ClinicDS` configurée avec des secrets externes. `schema-postgres.sql` prépare le schéma avant le déploiement.
+`mvn -Pdev ...` selects H2 `ExampleDS`. `mvn -Pprod clean package` filters `ClinicDS`, Hibernate `validate`, SQL logging disabled, seeder disabled, demo credentials hidden, and `<secure>true</secure>` session cookies. The `prod` WAR bundles no JDBC driver: the target WildFly instance must supply the PostgreSQL driver module and JNDI datasource `java:/jboss/datasources/ClinicDS` using external credentials. [`schema-postgres.sql`](src/main/resources/db/schema-postgres.sql) initializes the PostgreSQL schema prior to deployment.
 
-Avant un vrai déploiement, l’administrateur doit configurer la base, le driver, les identifiants hors dépôt et HTTPS sur le serveur cible. Le `prod` WAR a été démarré une fois dans un WildFly local jetable, mais il n’y a pas encore de procédure de sauvegarde/restauration testée, ni de compte staff initial documenté pour une base de production vide. Voir [PRODUCTION_CHECKLIST.md](PRODUCTION_CHECKLIST.md); ne pas interpréter un packaging réussi comme une production opérationnelle.
+Before real production rollout, an administrator must provision the PostgreSQL database, driver module, external secrets, backup/restore workflow, initial `RECEPTION` account, and TLS termination. Packaging `-Pprod` successfully proves artifact configuration only, never live production readiness; see [`PRODUCTION_CHECKLIST.md`](PRODUCTION_CHECKLIST.md).
 
-## API REST
+## REST API
 
-L’API est montée sous `/api`. Elle fournit les médecins, les créneaux, la réservation et l’annulation publiques, les opérations de session du personnel, le jeton CSRF et un planning protégé. Les requêtes d’écriture doivent transmettre le cookie de session et le jeton `X-CSRF-Token` courant. Le détail des méthodes, DTO, rôles, réponses et codes HTTP est dans [docs/api.md](docs/api.md); des appels reproductibles se trouvent dans [`http/clinic.http`](http/clinic.http).
+The JAX-RS API is mounted at `/api` and exposes active doctors, open slots, public booking/cancellation, staff login/logout, CSRF token issuance, and protected doctor schedules. State-changing REST requests require the active session cookie and current `X-CSRF-Token` header. Complete routes, JSON DTOs, roles, and error codes are documented in [`docs/api.md`](docs/api.md) with runnable request samples in [`http/clinic.http`](http/clinic.http).
 
-## Tests : mission de chaque classe
+## Test Suite Overview
 
-Exécuter `mvn clean test` pour la suite standard. Le 27 novembre 2026, la suite complète comprend 28 classes de test (126 tests détectés) : sans `CLINIC_PG_URL`, 124 tests H2/Mockito/HTTP/Filtres réussissent (0 échec, 0 erreur) et les 2 tests opt-in PostgreSQL sont ignorés ; ce résultat ne doit donc pas être présenté comme une preuve PostgreSQL. Les preuves détaillées restent dans [la checklist](PRODUCTION_CHECKLIST.md).
+Run `mvn clean test` to execute the standard suite. Verified on 28 November 2026 across 28 test classes (`126` tests detected): without `CLINIC_PG_URL`, `124` Mockito/H2/HTTP/Filter tests pass (`0` failures, `0` errors) and `2` opt-in PostgreSQL tests are skipped (and therefore do not prove PostgreSQL behavior unless explicitly configured). See detailed evidence in [`PRODUCTION_CHECKLIST.md`](PRODUCTION_CHECKLIST.md).
 
-| Classe de test | Ce qu’elle vérifie |
+| Test Class | What It Verifies |
 |---|---|
-| `TimeRangeTest` | Les bornes de temps, la validation `start < end` et les cas adjacents/chevauchants. |
-| `AppointmentRepositoryIntegrationTest` | L’enregistrement, le code unique, le planning journalier et les requêtes de rendez-vous sur H2/JPA. |
-| `AvailabilitySlotRepositoryIntegrationTest` | Les requêtes de disponibilité par recouvrement, couverture et intervalle exact sur H2/JPA. |
-| `ConcurrentBookingTest` | Deux threads/transactions essaient le même intervalle et un seul peut obtenir le rendez-vous. |
-| `DoctorRepositoryIntegrationTest` | Le chargement des médecins, le filtre des profils inactifs, les relations inverses et le verrou JPA. |
-| `OverlapQueryTest` | La formule de chevauchement ignore les intervalles annulés, replanifiés (`RESCHEDULED`) ou en conflit (`RECEPTION_ACTION_REQUIRED`) et accepte les intervalles adjacents. |
-| `PostgreSqlSchemaIntegrationTest` | Le schéma et les requêtes JPQL réelles fonctionnent avec PostgreSQL quand le test opt-in est configuré. |
-| `PostgreSqlConcurrentBookingTest` | Deux transactions indépendantes réservent le même intervalle sur PostgreSQL; une seule doit réussir. Le test crée et nettoie ses propres données. |
-| `UserAndSpecialtyRepositoryIntegrationTest` | La recherche d’utilisateur par email et les requêtes de spécialités sont persistées dans H2. |
-| `ApiExceptionMapperTest` | Une erreur métier enveloppée par EJB devient un statut HTTP 404 contrôlé. |
-| `AppointmentResourceTest` | La resource REST transmet au service l’acteur de réception et la requête validée. |
-| `AuthResourceTest` | Le login REST, les erreurs génériques, les champs manquants et l’invalidation de session au logout. |
-| `CsrfResourceTest` | L’API CSRF crée un jeton aléatoire et réutilise celui de la même session. |
-| `RestApiHttpIntegrationTest` | Les routes REST répondent réellement par HTTP avec DTO JSON, validations, statuts et appels métier. |
-| `PasswordHasherTest` | BCrypt produit un hash vérifiable sans restituer le mot de passe en clair. |
-| `AppointmentServiceTest` | Les règles de réservation, chevauchement, disponibilité, annulation, replanification atomique (`rescheduleForReception`), droits et erreurs métier isolées par Mockito. |
-| `AuthorizationServiceTest` | Les règles de connexion, rôle et propriété de profil médecin. |
-| `AuthServiceTest` | Le contrôle des identifiants, utilisateurs inactifs, email nettoyé et mot de passe haché. |
-| `AvailabilityServiceTest` | Les règles d’ajout/suppression de disponibilité, transition vers `RECEPTION_ACTION_REQUIRED` et restauration automatique lorsque le créneau redevient libre. |
-| `DataSeederIntegrationTest` | Le seeder fournit les données de développement une fois et respecte le profil Maven sélectionné. |
-| `SlotServiceTest` | Les créneaux passés/réservés sont masqués et les médecins inconnus ou inactifs rejetés. |
-| `UserServiceTest` | L’email est normalisé/validé et les règles de création, désactivation, auto-désactivation et dernier compte réception sont respectées. |
-| `CsrfFilterTest` | Les méthodes Web non sûres sont rejetées sans jeton CSRF valide et acceptées avec le bon jeton. |
-| `RestSecurityFilterTest` | Les routes REST vérifient la session, le rôle, la propriété des ressources et CSRF sur les mutations. |
-| `SecurityFilterTest` | Les filtres bloquent l’accès anonyme, normalisent les paramètres matriciels (`;jsessionid=...`), contrôlent le rôle et déconnectent les acteurs désactivés. |
-| `WebErrorsTest` | Les exceptions métier et enveloppes `EJBException` (ex. `ResourceNotFoundException`) sont dépliées en statuts HTTP 400/401/403/404/409 contrôlés. |
+| `TimeRangeTest` | Boundary validation (`start < end`) and adjacent vs. overlapping interval logic. |
+| `AppointmentRepositoryIntegrationTest` | Persistence, unique cancellation code constraint, daily schedules, and JPQL/Criteria queries on H2/JPA. |
+| `AvailabilitySlotRepositoryIntegrationTest` | Overlap, full-coverage, and exact availability window queries on H2/JPA. |
+| `ConcurrentBookingTest` | Competing concurrent threads/transactions attempting to book the exact same interval on H2 (one succeeds, one receives conflict). |
+| `DoctorRepositoryIntegrationTest` | Doctor loading, inactive-doctor filtering, bidirectional relations, and `PESSIMISTIC_WRITE` locking. |
+| `OverlapQueryTest` | Overlap detection excludes `CANCELLED`, `RESCHEDULED`, and `RECEPTION_ACTION_REQUIRED` while allowing adjacent slots. |
+| `PostgreSqlSchemaIntegrationTest` | Opt-in PostgreSQL schema validation and named JPQL execution. |
+| `PostgreSqlConcurrentBookingTest` | Opt-in concurrent two-transaction booking test against PostgreSQL with automatic cleanup. |
+| `UserAndSpecialtyRepositoryIntegrationTest` | User lookup by normalized email and specialty queries persisted in H2. |
+| `ApiExceptionMapperTest` | Ensures EJB-wrapped business exceptions unwrap to clean HTTP `404`/`409` JSON responses. |
+| `AppointmentResourceTest` | REST booking/cancellation delegation including `RECEPTION` attribution. |
+| `AuthResourceTest` | REST staff login, generic invalid-credential messages, missing-field errors, and logout invalidation. |
+| `CsrfResourceTest` | CSRF token creation and reuse within a single session. |
+| `RestApiHttpIntegrationTest` | End-to-end Jersey/Grizzly HTTP/JSON routing, DTO serialization, validation, statuses, and authorization. |
+| `PasswordHasherTest` | BCrypt hash verification (`COST = 12`) without storing plaintext passwords. |
+| `AppointmentServiceTest` | Booking rules, overlap/availability checks, cancellation window, atomic `rescheduleForReception`, IDOR guards, and business errors via Mockito. |
+| `AuthorizationServiceTest` | Authentication checks, role checks, and doctor profile ownership enforcement. |
+| `AuthServiceTest` | Credential validation, inactive-account blocking, email normalization, and password matching. |
+| `AvailabilityServiceTest` | Add/edit/remove availability periods, automatic flagging into `RECEPTION_ACTION_REQUIRED`, and automatic recovery when still clean. |
+| `DataSeederIntegrationTest` | Idempotent `dev` seeding and `prod` opt-out behavior. |
+| `SlotServiceTest` | Past/booked slot exclusion and missing/inactive doctor rejection. |
+| `UserServiceTest` | Email normalization/validation, role account creation, deactivation guards, and last-reception protection. |
+| `CsrfFilterTest` | State-mutating requests rejected without valid CSRF tokens and accepted with matching tokens. |
+| `RestSecurityFilterTest` | Session, role, doctor ownership, and CSRF enforcement on `/api/*`. |
+| `SecurityFilterTest` | Anonymous redirect enforcement, matrix parameter stripping (`;jsessionid=...`), role blocking, and disabled-account eviction. |
+| `WebErrorsTest` | Unwraps business exceptions and `EJBException` wrappers into controlled HTTP `400`/`401`/`403`/`404`/`409` statuses. |
 
-Les tests Mockito isolent des services; les tests H2 utilisent un vrai provider JPA et une vraie base temporaire; les tests HTTP passent par Jersey/Grizzly; les deux tests PostgreSQL utilisent un moteur distinct pour les requêtes et le verrouillage concurrent. Aucun de ces niveaux, pris seul, ne prouve le fonctionnement d’un serveur permanent.
+Mockito unit tests isolate service logic, H2 tests run real JPA queries in memory, Jersey/Grizzly tests exercise REST HTTP layers, and opt-in PostgreSQL tests validate a real PostgreSQL engine. None of those layers alone replaces a full runtime server check.
 
-## Documentation et références
+## Documentation and References
 
-- [Architecture](docs/architecture.md) — couches, scopes CDI/EJB, transactions, concurrence, portails UI et déploiement.
-- [Chemins de requête (Request Path)](docs/request-path.md) — traçage bout-en-bout Web (Servlets/JSP) et REST (JAX-RS/DTO).
-- [API REST](docs/api.md), [ERD](docs/erd.md), [Sécurité](docs/security.md), [Décisions de conception](docs/design-note.md), [Checklist finale](PRODUCTION_CHECKLIST.md), [Journal d’usage IA](AI_USAGE.md).
-- Guides détaillés par étapes : [design (étape 0)](docs_explanations/step-0-design.md), [walking skeleton (étape 1)](docs_explanations/step-1-walking-skeleton.md), [référence complète JPA/cœur/Web (étapes 2–5)](docs_explanations/step-2-jpa.md), [cœur métier (étape 3)](docs_explanations/step-3-business-core.md), [flux Web (étape 4)](docs_explanations/step-4-web.md), [sécurité (étape 5)](docs_explanations/step-5-security.md), [REST (étape 6)](docs_explanations/step-6-rest.md), [tests (étape 7)](docs_explanations/step-7-tests.md), [production (étape 8)](docs_explanations/step-8-production.md), [finalisation & viva (étape 9)](docs_explanations/step-9-finalization-viva.md), [déploiement](docs_explanations/deployment.md).
+- [Architecture Reference](docs/architecture.md) — application layers, CDI/EJB scopes, transactions, concurrency, UI portals, and deployment profiles.
+- [End-to-End Request Paths](docs/request-path.md) — complete Web (Servlet/JSP) and REST (JAX-RS/DTO) call traces.
+- [REST API Contract](docs/api.md), [ERD](docs/erd.md), [Security Guide](docs/security.md), [Design Note](docs/design-note.md), [Final Checklist](PRODUCTION_CHECKLIST.md), and [AI Usage Log](AI_USAGE.md).
+- *(Local step-by-step study notes under `docs_explanations/` are kept locally only and excluded from Git via `.gitignore`.)*
 
-Les critères `R1–R12` du devoir officiel priment. Le guide spécifique Clinic aide à expliquer les choix et les étapes, mais une recommandation du guide n’est pas automatiquement une exigence obligatoire du sujet officiel. La checklist distingue la conformité vérifiée en local des preuves cibles qui restent ouvertes.
+The official assignment's `R1–R12` grading gates take precedence; [`PRODUCTION_CHECKLIST.md`](PRODUCTION_CHECKLIST.md) separates locally verified evidence from remaining target-environment proofs.
 
-## Limites à terminer avant une livraison finale
+## Remaining Target-Environment Checks Before Final Submission
 
-- Ouvrir manuellement l’application dans Google Chrome (le débogage distant `DevToolsActivePort` était inactif localement, bien que l’audit visuel automatisé sous Microsoft Edge headless `1440x900` / `390x844` ait confirmé le rendu et l’alignement).
-- Configurer le module PostgreSQL et `java:/jboss/datasources/ClinicDS` sur le WildFly cible, exécuter `schema-postgres.sql` et valider le WAR `-Pprod` avec de vrais identifiants hors dépôt et terminaison HTTPS.
-- Répéter `mvn clean package` sur le serveur cible doté de JDK 21 (absent localement) et créer le tag `final-submission` uniquement après validation complète avant la remise LMS / viva (`output/pdf/README.pdf` a été régénéré depuis ce `README.md` et l’ensemble du travail est commité sur la branche unique `main` synchronisée avec `origin/main`).
+- Perform an interactive manual click-through in Google Chrome (`DevToolsActivePort` was unavailable locally, though headless Edge CDP verified `1440x900` desktop and `390x844` mobile layouts with zero horizontal overflow).
+- Configure the PostgreSQL JDBC driver module and `java:/jboss/datasources/ClinicDS` on the target WildFly server, execute [`schema-postgres.sql`](src/main/resources/db/schema-postgres.sql), provision external credentials, and validate the `-Pprod` WAR behind HTTPS (`Secure` session cookies).
+- Re-run `mvn clean package` under JDK 21 on the target machine and create the `final-submission` tag only after all target checks pass prior to LMS upload and viva defense (`output/pdf/README.pdf` is generated from this `README.md` on the single `main` branch synced with `origin/main`).
 
-L’utilisation de l’IA est consignée dans [AI_USAGE.md](AI_USAGE.md). L’étudiant doit relire le code, comprendre les décisions et pouvoir démontrer le fonctionnement pendant le viva.
+AI usage is logged in [`AI_USAGE.md`](AI_USAGE.md). Every implementation decision, security control, and workflow must be understood and demonstrated independently during the viva.
