@@ -32,3 +32,5 @@ credentials.*
 
 # Step 9 export submitted outside the Git source repository
 /output/pdf/
+
+docs_explanations/
