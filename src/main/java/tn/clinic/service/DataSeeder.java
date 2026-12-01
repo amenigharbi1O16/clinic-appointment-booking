@@ -73,13 +73,13 @@ public class DataSeeder {
         Specialty dermatology = ensureSpecialty("Dermatology");
 
         User ahmedUser = ensureStaffUser(
-                "doctor@clinic.test", "doctor123", "Dr. Ahmed Ben Ali", Role.DOCTOR);
+                "ahmed.benali@gmail.com", "Doctor@123", "Dr. Ahmed Ben Ali", Role.DOCTOR);
         User saraUser = ensureStaffUser(
-                "sara@clinic.test", "doctor123", "Dr. Sara Trabelsi", Role.DOCTOR);
+                "sara.trabelsi@gmail.com", "Doctor@123", "Dr. Sara Trabelsi", Role.DOCTOR);
         User youssefUser = ensureStaffUser(
-                "youssef@clinic.test", "doctor123", "Dr. Youssef Gharbi", Role.DOCTOR);
+                "youssef.gharbi@gmail.com", "Doctor@123", "Dr. Youssef Gharbi", Role.DOCTOR);
         ensureStaffUser(
-                "reception@clinic.test", "reception123", "Reception Staff", Role.RECEPTION);
+                "reception.staff@gmail.com", "Recept@123", "Reception Staff", Role.RECEPTION);
 
         Doctor ahmed = ensureDoctorProfile(ahmedUser, cardiology, 30);
         Doctor sara = ensureDoctorProfile(saraUser, pediatrics, 20);

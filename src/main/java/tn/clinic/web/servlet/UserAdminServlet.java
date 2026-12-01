@@ -22,7 +22,6 @@ import java.io.IOException;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.regex.Pattern;
 
 /**
  * ============================================================
@@ -41,7 +40,6 @@ import java.util.regex.Pattern;
  */
 @WebServlet("/reception/users")
 public class UserAdminServlet extends HttpServlet {
-    private static final Pattern EMAIL_PATTERN = Pattern.compile("^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$");
 
     @Inject private UserService userService;
     @Inject private DoctorService doctorService;
@@ -63,74 +61,38 @@ public class UserAdminServlet extends HttpServlet {
         try {
             String operation = request.getParameter("operation");
             if ("createDoctor".equals(operation)) {
-                String email = Forms.required(request, "email", "Doctor email", errors, "docEmail");
-                String password = request.getParameter("password");
-                String fullName = Forms.required(request, "fullName", "Doctor full name", errors, "docFullName");
-                if (!EMAIL_PATTERN.matcher(email).matches() || email.length() > 254) {
-                    errors.put("docEmail", "Enter a valid doctor email address.");
-                }
-                if (password == null || password.length() < 10 || password.length() > 72) {
-                    errors.put("docPassword", "Password must contain 10 to 72 characters.");
-                }
-                if (fullName.length() > 120) {
-                    errors.put("docFullName", "Full name must be at most 120 characters.");
-                }
+                StaffInput input = readStaffInput(request, errors,
+                        "Doctor email", "docEmail", "docPassword", "Doctor full name", "docFullName");
                 Long specialtyId = Forms.positiveLong(request, "specialtyId", "specialty", errors, "docSpecialtyId");
                 Integer minutes = Forms.integer(request, "consultationMinutes", "consultation length", errors, "docMinutes");
                 if (minutes != null && (minutes < 5 || minutes > 240)) {
                     errors.put("docMinutes", "Choose 5 to 240 minutes.");
                 }
-                request.setAttribute("docFullName", fullName);
-                request.setAttribute("docEmail", email);
+                request.setAttribute("docFullName", input.fullName());
+                request.setAttribute("docEmail", input.rawEmail());
                 request.setAttribute("docSpecialtyId", specialtyId);
                 request.setAttribute("docMinutes", minutes);
                 if (!errors.isEmpty()) {
-                    response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
-                    request.setAttribute("errors", errors);
-                    loadPage(request, actor);
-                    request.getRequestDispatcher("/WEB-INF/views/reception/users.jsp").forward(request, response);
+                    forwardBadRequest(request, response, actor, errors);
                     return;
                 }
-                userService.createDoctor(actor, email, password, fullName, specialtyId, minutes);
+                userService.createDoctor(actor, input.email(), input.password(), input.fullName(), specialtyId, minutes);
                 Flash.put(request, "userMessage", "Doctor account created and added to Doctor Accounts.");
             } else if ("createReception".equals(operation)) {
-                String email = Forms.required(request, "email", "Reception email", errors, "recEmail");
-                String password = request.getParameter("password");
-                String fullName = Forms.required(request, "fullName", "Reception full name", errors, "recFullName");
-                if (!EMAIL_PATTERN.matcher(email).matches() || email.length() > 254) {
-                    errors.put("recEmail", "Enter a valid reception email address.");
-                }
-                if (password == null || password.length() < 10 || password.length() > 72) {
-                    errors.put("recPassword", "Password must contain 10 to 72 characters.");
-                }
-                if (fullName.length() > 120) {
-                    errors.put("recFullName", "Full name must be at most 120 characters.");
-                }
-                request.setAttribute("recFullName", fullName);
-                request.setAttribute("recEmail", email);
+                StaffInput input = readStaffInput(request, errors,
+                        "Reception email", "recEmail", "recPassword", "Reception full name", "recFullName");
+                request.setAttribute("recFullName", input.fullName());
+                request.setAttribute("recEmail", input.rawEmail());
                 if (!errors.isEmpty()) {
-                    response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
-                    request.setAttribute("errors", errors);
-                    loadPage(request, actor);
-                    request.getRequestDispatcher("/WEB-INF/views/reception/users.jsp").forward(request, response);
+                    forwardBadRequest(request, response, actor, errors);
                     return;
                 }
-                userService.createReceptionist(actor, email, password, fullName);
+                userService.createReceptionist(actor, input.email(), input.password(), input.fullName());
                 Flash.put(request, "userMessage", "Reception account created and added to Reception Accounts.");
             } else if ("create".equals(operation)) {
                 String role = request.getParameter("role");
-                String email = Forms.required(request, "email", "Email", errors);
-                String password = request.getParameter("password");
-                String fullName = Forms.required(request, "fullName", "Full name", errors);
-                if (!EMAIL_PATTERN.matcher(email).matches() || email.length() > 254) {
-                    errors.put("email", "Enter a valid email address.");
-                }
-                if (password == null || password.length() < 10 || password.length() > 72) {
-                    errors.put("password", "Password must contain 10 to 72 characters.");
-                }
-                if (fullName.length() > 120) {
-                    errors.put("fullName", "Full name must be at most 120 characters.");
-                }
+                StaffInput input = readStaffInput(request, errors,
+                        "Email", "email", "password", "Full name", "fullName");
                 Long specialtyId = null;
                 Integer minutes = null;
                 if ("DOCTOR".equals(role)) {
@@ -141,16 +103,13 @@ public class UserAdminServlet extends HttpServlet {
                     }
                 }
                 if (!errors.isEmpty()) {
-                    response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
-                    request.setAttribute("errors", errors);
-                    loadPage(request, actor);
-                    request.getRequestDispatcher("/WEB-INF/views/reception/users.jsp").forward(request, response);
+                    forwardBadRequest(request, response, actor, errors);
                     return;
                 }
                 if ("DOCTOR".equals(role)) {
-                    userService.createDoctor(actor, email, password, fullName, specialtyId, minutes);
+                    userService.createDoctor(actor, input.email(), input.password(), input.fullName(), specialtyId, minutes);
                 } else if ("RECEPTION".equals(role)) {
-                    userService.createReceptionist(actor, email, password, fullName);
+                    userService.createReceptionist(actor, input.email(), input.password(), input.fullName());
                 } else {
                     throw new IllegalArgumentException("Choose a staff role.");
                 }
@@ -240,6 +199,38 @@ public class UserAdminServlet extends HttpServlet {
         request.setAttribute("doctorByUserId", doctorByUserId);
         request.setAttribute("specialties", userService.listSpecialties(actor));
         request.setAttribute("csrfToken", CsrfTokens.ensureToken(request));
+    }
+
+    private StaffInput readStaffInput(
+            HttpServletRequest request,
+            Map<String, String> errors,
+            String emailLabel,
+            String emailKey,
+            String passwordKey,
+            String nameLabel,
+            String nameKey) {
+        String rawEmail = request.getParameter("email");
+        String email = Forms.requiredGmail(request, "email", emailLabel, errors, emailKey);
+        String password = Forms.requiredPassword(request, "password", errors, passwordKey);
+        String fullName = Forms.required(request, "fullName", nameLabel, errors, nameKey);
+        if (fullName.length() > 120) {
+            errors.put(nameKey, "Full name must be at most 120 characters.");
+        }
+        return new StaffInput(email, rawEmail == null ? "" : rawEmail.trim(), password, fullName);
+    }
+
+    private void forwardBadRequest(
+            HttpServletRequest request,
+            HttpServletResponse response,
+            Actor actor,
+            Map<String, String> errors) throws ServletException, IOException {
+        response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
+        request.setAttribute("errors", errors);
+        loadPage(request, actor);
+        request.getRequestDispatcher("/WEB-INF/views/reception/users.jsp").forward(request, response);
+    }
+
+    private record StaffInput(String email, String rawEmail, String password, String fullName) {
     }
 
     private String normalizeRoleFilter(String raw) {

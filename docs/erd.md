@@ -1,6 +1,6 @@
 # Entity-Relationship Diagram
 
-This diagram is based on the current JPA model. The ERD describes persistent entities and relations; service rules are implemented in the business layer and documented in [the Architecture guide](architecture.md).
+This diagram reflects the active JPA model (`tn.clinic.model`) and PostgreSQL schema (`src/main/resources/db/schema-postgres.sql`). Architectural layers and business rules are documented in [design-note.md](design-note.md).
 
 ## Diagram
 
@@ -100,7 +100,8 @@ erDiagram
 | `Appointment.status` is `BOOKED`, `RECEPTION_ACTION_REQUIRED`, `RESCHEDULED`, or `CANCELLED`; `createdAt` is required. | Status is a string enum; `createdAt` maps to non-null `created_at`; `schema-postgres.sql` enforces the 4-value check constraint. |
 | `startTime < endTime` for appointments and availability; a slot stays within one day; `consultationMinutes > 0`. | Validated by the domain/service layer; these rules are not all declared as database check constraints. |
 | Overlap uses `existing.startTime < requested.endTime AND existing.endTime > requested.startTime`; only `BOOKED` appointments block. | Enforced by `AppointmentService.book()`, `rescheduleForReception()`, and parameterized repository queries with half-open boundaries. |
-| `Appointment.bookedBy` is null for an anonymous patient or references an active `RECEPTION` account; `Doctor.user` is an active doctor. | Checked by the service; a foreign key cannot enforce the role value by itself. |
+| `Appointment.bookedBy` is null for an anonymous patient or references an active `RECEPTION` account; `Doctor.user` is an active doctor. | Checked by services; a foreign key cannot enforce the role value by itself. |
+| Patient bookings require `patientName`, `patientPhone`, and `fullname@gmail.com` `patientEmail`; staff emails and new passwords satisfy `InputValidation` rules. | Enforced across Servlets, `AppointmentService`, `UserService`, `AppointmentRequestDto`, and `CreateInitialReception`; column lengths (`VARCHAR(255)`) cover all limits while keeping compatibility with pre-existing `clinic_booking` rows under Hibernate `validate`. |
 | Availability changes transition uncovered bookings to `RECEPTION_ACTION_REQUIRED`; reception cancellation ends as `CANCELLED`; rescheduling sets `RESCHEDULED` + `rescheduledTo` -> new `BOOKED`. | Implemented transactionally by `AvailabilityService` and `AppointmentService`; unit and H2-backed tests cover these paths. |
 
 ## Currently enforced or verified in this checkout
@@ -118,6 +119,6 @@ erDiagram
 - The database does not declare check constraints for `startTime < endTime`, same-day availability ranges, or positive consultation duration; current validation is in services and doctor account creation.
 - JPA foreign keys do not enforce that `bookedBy` has role `RECEPTION` or `Doctor.user` has role `DOCTOR`; service checks cover the creation/management operations.
 - The ERD does not describe `BookingDraft`, `Actor`, records, filters or pages because they are not persistent entities.
-- Atomic Reception rescheduling (`/reception/reschedule` -> `AppointmentService.rescheduleForReception`) IS implemented and verified locally; the durable PostgreSQL target instance and WildFly `ClinicDS` runtime remain external (`CLINIC_PG_URL` opt-in).
+- Atomic Reception rescheduling (`/reception/reschedule` -> `AppointmentService.rescheduleForReception`) is implemented and verified on H2 and WildFly; opt-in PostgreSQL integration tests require `CLINIC_PG_URL` + credentials when executed directly against `clinic_booking`.
 
-JPA mappings, service behavior, repository tests, concurrency tests and server deployment are different levels of proof. H2 integration tests (including two-thread concurrent booking) and the `dev` WildFly 42 deployment against H2 `ExampleDS` pass in the current build. In the local environment, the two PostgreSQL integration tests and live `ClinicDS` WildFly runtime require external PostgreSQL configuration and credentials and are not verified against a live database instance in this pass. See [docs/architecture.md](architecture.md) and [docs/request-path.md](request-path.md) for the complete runtime and persistence flow.
+JPA mappings, service behavior, repository tests, concurrency tests, and server deployment provide complementary levels of proof. See [design-note.md](design-note.md), [request-path.md](request-path.md), and the live evidence captures in [img/sql-log.png](img/sql-log.png) and [img/test-report.png](img/test-report.png).

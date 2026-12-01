@@ -26,6 +26,7 @@ import tn.clinic.repository.AppointmentRepository;
 import tn.clinic.repository.DoctorRepository;
 import tn.clinic.repository.UserRepository;
 import tn.clinic.security.Actor;
+import tn.clinic.security.InputValidation;
 import tn.clinic.service.exception.AppointmentConflictException;
 import tn.clinic.service.exception.CancellationWindowClosedException;
 import tn.clinic.service.exception.ForbiddenOperationException;
@@ -39,7 +40,6 @@ import java.time.LocalDateTime;
 import java.time.DateTimeException;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
-import java.util.regex.Pattern;
 
 /**
  * ============================================================
@@ -60,7 +60,6 @@ import java.util.regex.Pattern;
  */
 @ApplicationScoped
 public class AppointmentService {
-    private static final Pattern EMAIL_PATTERN = Pattern.compile("^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$");
 
     @Inject
     private DoctorRepository doctorRepository;
@@ -144,8 +143,8 @@ public class AppointmentService {
             appointment.setStartTime(requested.start());
             appointment.setEndTime(requested.end());
             appointment.setPatientName(request.patientName().trim());
-            appointment.setPatientPhone(blankToNull(request.patientPhone()));
-            appointment.setPatientEmail(blankToNull(request.patientEmail()));
+            appointment.setPatientPhone(request.patientPhone().trim());
+            appointment.setPatientEmail(InputValidation.normalizeEmail(request.patientEmail()));
             appointment.setStatus(AppointmentStatus.BOOKED);
             appointment.setCreatedAt(now);
             appointment.setReceptionActionRequired(false);
@@ -169,19 +168,28 @@ public class AppointmentService {
     @Transactional
     public void cancel(String code) {
         Appointment appointment = findByCode(code);
-        if (appointment.getStatus() == AppointmentStatus.CANCELLED) {
-            return;
+        try {
+            lockAppointmentDoctor(appointment);
+            appointmentRepository.refresh(appointment);
+            if (appointment.getStatus() == AppointmentStatus.CANCELLED) {
+                return;
+            }
+            if (appointment.getStatus() == AppointmentStatus.RESCHEDULED) {
+                throw new AppointmentConflictException(
+                        "This appointment has already been rescheduled; please use the updated appointment code.");
+            }
+            if (!isCancellableStatus(appointment.getStatus())) {
+                throw new AppointmentConflictException("This appointment is not available for cancellation.");
+            }
+            LocalDateTime cutoff = appointment.getStartTime().minusHours(1);
+            if (clinicConfig.now().isAfter(cutoff)) {
+                throw new CancellationWindowClosedException();
+            }
+            appointment.setStatus(AppointmentStatus.CANCELLED);
+            appointment.setReceptionActionRequired(false);
+        } catch (LockTimeoutException | PessimisticLockException exception) {
+            throw new tn.clinic.service.exception.LockTimeoutException();
         }
-        if (appointment.getStatus() == AppointmentStatus.RESCHEDULED) {
-            throw new AppointmentConflictException(
-                    "This appointment has already been rescheduled; please use the updated appointment code.");
-        }
-        LocalDateTime cutoff = appointment.getStartTime().minusHours(1);
-        if (clinicConfig.now().isAfter(cutoff)) {
-            throw new CancellationWindowClosedException();
-        }
-        appointment.setStatus(AppointmentStatus.CANCELLED);
-        appointment.setReceptionActionRequired(false);
     }
 
     /**
@@ -234,15 +242,24 @@ public class AppointmentService {
     public void cancelForReception(Actor actor, String code) {
         authorizationService.requireRole(actor, Role.RECEPTION);
         Appointment appointment = findByCode(code);
-        if (appointment.getStatus() == AppointmentStatus.CANCELLED) {
-            return;
+        try {
+            lockAppointmentDoctor(appointment);
+            appointmentRepository.refresh(appointment);
+            if (appointment.getStatus() == AppointmentStatus.CANCELLED) {
+                return;
+            }
+            if (appointment.getStatus() == AppointmentStatus.RESCHEDULED) {
+                throw new AppointmentConflictException(
+                        "This appointment has already been rescheduled and cannot be cancelled.");
+            }
+            if (!isCancellableStatus(appointment.getStatus())) {
+                throw new AppointmentConflictException("This appointment is not available for cancellation.");
+            }
+            appointment.setStatus(AppointmentStatus.CANCELLED);
+            appointment.setReceptionActionRequired(false);
+        } catch (LockTimeoutException | PessimisticLockException exception) {
+            throw new tn.clinic.service.exception.LockTimeoutException();
         }
-        if (appointment.getStatus() == AppointmentStatus.RESCHEDULED) {
-            throw new AppointmentConflictException(
-                    "This appointment has already been rescheduled and cannot be cancelled.");
-        }
-        appointment.setStatus(AppointmentStatus.CANCELLED);
-        appointment.setReceptionActionRequired(false);
     }
 
     /**
@@ -283,6 +300,15 @@ public class AppointmentService {
         try {
             Long originalDoctorId = original.getDoctor().getId();
             Doctor targetDoctor = lockForReschedule(originalDoctorId, targetDoctorId);
+            appointmentRepository.refresh(original);
+            if (original.getStatus() == AppointmentStatus.CANCELLED
+                    || original.getStatus() == AppointmentStatus.RESCHEDULED) {
+                throw new AppointmentConflictException(
+                        "Cancelled or already-rescheduled appointments cannot be rescheduled.");
+            }
+            if (!isCancellableStatus(original.getStatus())) {
+                throw new AppointmentConflictException("This appointment is not available for rescheduling.");
+            }
             if (targetDoctor == null || targetDoctor.getUser() == null || !targetDoctor.getUser().isActive()) {
                 throw new ResourceNotFoundException("Doctor");
             }
@@ -633,13 +659,17 @@ public class AppointmentService {
                 || request.patientName().trim().length() > 120) {
             throw new InvalidTimeRangeException("Enter a patient name of at most 120 characters.");
         }
-        if (request.patientPhone() != null && request.patientPhone().length() > 40) {
+        if (request.patientPhone() == null || request.patientPhone().isBlank()) {
+            throw new InvalidTimeRangeException("Patient phone number is required.");
+        }
+        if (request.patientPhone().trim().length() > InputValidation.MAX_PHONE_LENGTH) {
             throw new InvalidTimeRangeException("Phone number is too long.");
         }
-        if (request.patientEmail() != null && !request.patientEmail().isBlank()
-                && (!EMAIL_PATTERN.matcher(request.patientEmail()).matches()
-                || request.patientEmail().length() > 254)) {
-            throw new InvalidTimeRangeException("Enter a valid email address.");
+        if (request.patientEmail() == null || request.patientEmail().isBlank()) {
+            throw new InvalidTimeRangeException("Patient email is required.");
+        }
+        if (!InputValidation.isValidGmail(request.patientEmail())) {
+            throw new InvalidTimeRangeException(InputValidation.GMAIL_MESSAGE);
         }
     }
 
@@ -687,6 +717,20 @@ public class AppointmentService {
         return appointment;
     }
 
+    /** Acquires the same doctor-level write lock used by availability and booking operations. */
+    private void lockAppointmentDoctor(Appointment appointment) {
+        Long doctorId = appointment.getDoctor() == null ? null : appointment.getDoctor().getId();
+        if (doctorId == null || doctorRepository.findByIdForUpdate(
+                doctorId, clinicConfig.doctorLockTimeoutMillis()) == null) {
+            throw new ResourceNotFoundException("Doctor");
+        }
+    }
+
+    private boolean isCancellableStatus(AppointmentStatus status) {
+        return status == AppointmentStatus.BOOKED
+                || status == AppointmentStatus.RECEPTION_ACTION_REQUIRED;
+    }
+
     /** Converts a managed entity to a JSP-safe schedule row before its transaction ends. */
     private ScheduleEntry toScheduleEntry(Doctor doctor, Appointment appointment) {
         return new ScheduleEntry(
@@ -727,10 +771,5 @@ public class AppointmentService {
                 : "Doctor";
         String startText = replacement.getStartTime().toString();
         return doctorLabel + " · " + startText.substring(0, 10) + " at " + startText.substring(11, 16);
-    }
-
-    /** Normalizes optional text fields to null so blank values are not stored as data. */
-    private String blankToNull(String value) {
-        return value == null || value.isBlank() ? null : value.trim();
     }
 }

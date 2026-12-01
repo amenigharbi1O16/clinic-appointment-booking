@@ -47,6 +47,8 @@ class AppointmentResourceTest {
         body.setDate("2030-05-13");
         body.setStart("09:00");
         body.setPatientName("Patient Example");
+        body.setPatientPhone("+21620123456");
+        body.setPatientEmail("Patient.Example@Gmail.Com");
 
         var response = resource.create(body, uriInfo, securityContext);
 
@@ -57,5 +59,7 @@ class AppointmentResourceTest {
         verify(service).book(same(reception), request.capture());
         assertEquals(3L, request.getValue().doctorId());
         assertEquals(start, request.getValue().startTime());
+        assertEquals("+21620123456", request.getValue().patientPhone());
+        assertEquals("patient.example@gmail.com", request.getValue().patientEmail());
     }
 }

@@ -63,12 +63,16 @@ class DataSeederIntegrationTest extends JpaRepositoryIntegrationTestSupport {
         assertEquals(3, doctorRepository.findAll().size());
         assertEquals(5, slotCount, "The repeated seed call must not duplicate availability");
 
-        User doctorAccount = userRepository.findByEmail("doctor@clinic.test");
+        User doctorAccount = userRepository.findByEmail("ahmed.benali@gmail.com");
         assertEquals(Role.DOCTOR, doctorAccount.getRole());
         assertTrue(doctorAccount.isActive());
-        assertNotEquals("doctor123", doctorAccount.getPasswordHash());
-        assertFalse(doctorAccount.getPasswordHash().contains("doctor123"));
-        assertTrue(passwordHasher.matches("doctor123", doctorAccount.getPasswordHash()));
+        assertNotEquals("Doctor@123", doctorAccount.getPasswordHash());
+        assertFalse(doctorAccount.getPasswordHash().contains("Doctor@123"));
+        assertTrue(passwordHasher.matches("Doctor@123", doctorAccount.getPasswordHash()));
+
+        User receptionAccount = userRepository.findByEmail("reception.staff@gmail.com");
+        assertEquals(Role.RECEPTION, receptionAccount.getRole());
+        assertTrue(passwordHasher.matches("Recept@123", receptionAccount.getPasswordHash()));
     }
 
     private boolean isSeedEnabledForThisBuild() {

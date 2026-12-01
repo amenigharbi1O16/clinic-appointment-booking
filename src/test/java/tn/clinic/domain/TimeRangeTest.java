@@ -13,6 +13,7 @@ class TimeRangeTest {
     @Test void adjacentRangesDoNotOverlap() { assertFalse(new TimeRange(at(9, 0), at(9, 30)).overlaps(new TimeRange(at(9, 30), at(10, 0)))); }
     @Test void reverseAdjacentRangesDoNotOverlap() { assertFalse(new TimeRange(at(9, 30), at(10, 0)).overlaps(new TimeRange(at(9, 0), at(9, 30)))); }
     @Test void identicalRangesOverlap() { assertTrue(new TimeRange(at(9, 0), at(10, 0)).overlaps(new TimeRange(at(9, 0), at(10, 0)))); }
+    @Test void sameStartDifferentEndOverlaps() { assertTrue(new TimeRange(at(9, 0), at(9, 30)).overlaps(new TimeRange(at(9, 0), at(10, 0)))); }
     @Test void containedRangeOverlaps() { assertTrue(new TimeRange(at(9, 0), at(10, 0)).overlaps(new TimeRange(at(9, 15), at(9, 45)))); }
     @Test void containingRangeOverlaps() { assertTrue(new TimeRange(at(9, 15), at(9, 45)).overlaps(new TimeRange(at(9, 0), at(10, 0)))); }
     @Test void leftPartialOverlapIsDetected() { assertTrue(new TimeRange(at(9, 0), at(9, 40)).overlaps(new TimeRange(at(9, 30), at(10, 0)))); }

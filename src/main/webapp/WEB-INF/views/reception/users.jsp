@@ -104,14 +104,16 @@
                     <div class="field">
                         <label for="docEmail">Doctor Email <span class="required-mark">*</span></label>
                         <input id="docEmail" name="email" type="email" maxlength="254" required
-                               placeholder="doctor.name@clinic.test" value="<c:out value='${docEmail}' />">
+                               placeholder="sami.kallel@gmail.com" value="<c:out value='${docEmail}' />">
+                        <p class="field-hint">Gmail address only (fullname@gmail.com).</p>
                         <c:if test="${not empty errors.docEmail}">
                             <p class="field-error" role="alert"><c:out value="${errors.docEmail}" /></p>
                         </c:if>
                     </div>
                     <div class="field">
                         <label for="docPassword">Initial Password <span class="required-mark">*</span></label>
-                        <input id="docPassword" name="password" type="password" minlength="10" maxlength="72" required placeholder="Min. 10 characters">
+                        <input id="docPassword" name="password" type="password" minlength="8" maxlength="72" required placeholder="Min. 8 chars (A-Z, 0-9, symbol)">
+                        <p class="field-hint">8 to 72 characters, with uppercase, number, and special character.</p>
                         <c:if test="${not empty errors.docPassword}">
                             <p class="field-error" role="alert"><c:out value="${errors.docPassword}" /></p>
                         </c:if>
@@ -169,14 +171,16 @@
                     <div class="field">
                         <label for="recEmail">Reception Email <span class="required-mark">*</span></label>
                         <input id="recEmail" name="email" type="email" maxlength="254" required
-                               placeholder="reception.staff@clinic.test" value="<c:out value='${recEmail}' />">
+                               placeholder="nadia.mansouri@gmail.com" value="<c:out value='${recEmail}' />">
+                        <p class="field-hint">Gmail address only (fullname@gmail.com).</p>
                         <c:if test="${not empty errors.recEmail}">
                             <p class="field-error" role="alert"><c:out value="${errors.recEmail}" /></p>
                         </c:if>
                     </div>
                     <div class="field">
                         <label for="recPassword">Initial Password <span class="required-mark">*</span></label>
-                        <input id="recPassword" name="password" type="password" minlength="10" maxlength="72" required placeholder="Min. 10 characters">
+                        <input id="recPassword" name="password" type="password" minlength="8" maxlength="72" required placeholder="Min. 8 chars (A-Z, 0-9, symbol)">
+                        <p class="field-hint">8 to 72 characters, with uppercase, number, and special character.</p>
                         <c:if test="${not empty errors.recPassword}">
                             <p class="field-error" role="alert"><c:out value="${errors.recPassword}" /></p>
                         </c:if>

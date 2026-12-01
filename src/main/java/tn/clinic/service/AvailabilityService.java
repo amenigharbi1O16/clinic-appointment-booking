@@ -170,11 +170,16 @@ public class AvailabilityService {
     /** Rechecks future bookings after a receptionist activates or deactivates their doctor. */
     @Transactional
     public void refreshFutureFlagsForDoctor(Long doctorId) {
-        Doctor doctor = doctorRepository.findById(doctorId);
-        if (doctor == null) {
-            throw new ResourceNotFoundException("Doctor");
+        try {
+            Doctor doctor = doctorRepository.findByIdForUpdate(
+                    doctorId, clinicConfig.doctorLockTimeoutMillis());
+            if (doctor == null) {
+                throw new ResourceNotFoundException("Doctor");
+            }
+            recalculateFutureFlags(doctor);
+        } catch (LockTimeoutException | PessimisticLockException exception) {
+            throw new tn.clinic.service.exception.LockTimeoutException();
         }
-        recalculateFutureFlags(doctor);
     }
 
     /** Resolves the current doctor's own profile or an explicitly selected profile for reception. */
@@ -199,6 +204,9 @@ public class AvailabilityService {
                 : doctorRepository.findById(doctorId);
         if (doctor == null) {
             throw new ResourceNotFoundException("Doctor");
+        }
+        if (lock) {
+            doctorRepository.refreshLinkedUser(doctor);
         }
         if (doctor.getUser() == null || !doctor.getUser().isActive()) {
             throw new ResourceNotFoundException("Active doctor");
@@ -231,11 +239,15 @@ public class AvailabilityService {
         for (Appointment appointment : future) {
             boolean covered = doctorActive && availabilitySlotRepository.existsCoveringInterval(
                     doctor.getId(), appointment.getStartTime(), appointment.getEndTime());
+            boolean restorationEligible = appointment.getStatus() == AppointmentStatus.BOOKED
+                    || (appointment.getStatus() == AppointmentStatus.RECEPTION_ACTION_REQUIRED
+                    && appointment.isReceptionActionRequired());
             boolean conflictIfRestored = covered
+                    && restorationEligible
                     && appointment.getStatus() == AppointmentStatus.RECEPTION_ACTION_REQUIRED
                     && appointmentRepository.countOverlapping(
                             doctor.getId(), appointment.getStartTime(), appointment.getEndTime()) > 0;
-            if (covered && !conflictIfRestored) {
+            if (covered && restorationEligible && !conflictIfRestored) {
                 appointment.setStatus(AppointmentStatus.BOOKED);
                 appointment.setReceptionActionRequired(false);
             } else {

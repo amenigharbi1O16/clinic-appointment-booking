@@ -48,8 +48,8 @@ X-CSRF-Token: {{login.response.body.csrfToken}}
   "date": "{{appointmentDate}}",
   "start": "09:00",
   "patientName": "HTTP smoke patient",
-  "patientPhone": "",
-  "patientEmail": ""
+  "patientPhone": "+216 20 123 456",
+  "patientEmail": "httpsmoke.patient@gmail.com"
 }
 
 ### Expected conflict example: use a second request for a slot already booked above
@@ -61,7 +61,9 @@ X-CSRF-Token: {{login.response.body.csrfToken}}
   "doctorId": {{doctorId}},
   "date": "{{appointmentDate}}",
   "start": "09:00",
-  "patientName": "Second HTTP smoke patient"
+  "patientName": "Second HTTP smoke patient",
+  "patientPhone": "+216 22 654 321",
+  "patientEmail": "second.patient@gmail.com"
 }
 
 ### Anonymous-style cancellation by bearer code; CSRF still protects the browser session

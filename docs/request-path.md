@@ -26,7 +26,7 @@ For JAX-RS `/api/*` requests, `RestSecurityFilter` (`@Priority(AUTHENTICATION)`)
 | Doctors Directory | `/doctors` | `DoctorListServlet` | Public | `SlotService.findDirectoryDoctors`, `DoctorService.findPublicSpecialties` | `/WEB-INF/views/doctors.jsp` |
 | Doctor Public Profile | `/doctor-profile?id=&date=` | `DoctorProfileServlet` | Public | `DoctorService.findPublicDoctor`, `SlotService.findSlotBoard`, `ClinicDates.upcomingDays` | `/WEB-INF/views/doctor-profile.jsp` |
 | Available Slots | `/slots?doctorId=&date=` | `SlotListServlet` | Public | `DoctorService.findPublicDoctors`, `SlotService.findSlotBoard`, `ClinicDates.upcomingDays` | `/WEB-INF/views/slots.jsp` |
-| Booking Flow | `/book`, `/book/done` | `BookingServlet`, `BookingDoneServlet` | Public or `RECEPTION` (`DOCTOR` rejected `403`); CSRF on `POST` | `DoctorService.findPublicDoctor`, `BookingDraft`, `AppointmentService.book` (`PESSIMISTIC_WRITE`) | `GET`: `book.jsp`; `POST`: PRG `302` `/book/done` -> `book-done.jsp` |
+| Booking Flow | `/book`, `/book/done` | `BookingServlet`, `BookingDoneServlet` | Public or `RECEPTION` (`DOCTOR` rejected `403`); CSRF on `POST` | `Forms.requiredPhone`/`requiredGmail` (`InputValidation`), `BookingDraft`, `AppointmentService.book` (`PESSIMISTIC_WRITE`) | `GET`: `book.jsp`; `POST`: PRG `302` `/book/done` -> `book-done.jsp` |
 | Patient Cancellation | `/cancel`, `/cancel/done` | `CancelServlet`, `CancelDoneServlet` | Public with 20-char `code`; CSRF on `POST` | `AppointmentService.lookupForCancellation` (`GET ?code=`), `AppointmentService.cancel` (`POST >= 1h`) | `GET`: `cancel.jsp` (masked preview); `POST`: PRG `302` `/cancel/done` -> `cancel-done.jsp` |
 | Staff Authentication | `/login`, `/logout` | `LoginServlet`, `LogoutServlet` | Public; CSRF on `POST` | `AuthService.authenticate` (BCrypt), `StaffSessions.establish` (rotates `JSESSIONID` + CSRF), `StaffSessions.invalidate` | Bad `POST /login` -> `401` `login.jsp`; `DOCTOR` -> `302 /doctor/dashboard`; `RECEPTION` -> `302 /reception/home`; `POST /logout` -> `302 /login` |
 | Doctor Dashboard | `/doctor/dashboard` | `DoctorDashboardServlet` | `SecurityFilter(DOCTOR)` + `AuthorizationService` | `DoctorService.findOwnProfile`, `AppointmentService.doctorDashboard`, `dailyTimeline`, `SlotService.findOpenSlots` | `/WEB-INF/views/doctor/dashboard.jsp` |
@@ -37,13 +37,13 @@ For JAX-RS `/api/*` requests, `RestSecurityFilter` (`@Priority(AUTHENTICATION)`)
 | Staff Appointment Detail | `/doctor/appointment?id=`, `/reception/appointment?id=` | `StaffAppointmentDetailServlet` | `SecurityFilter(DOCTOR/RECEPTION)` + `requireDoctorOwnerOrReception` | `AppointmentService.getAppointmentDetail` (clears cancellation `code` when caller is `DOCTOR`) | `/WEB-INF/views/staff/appointment-detail.jsp` |
 | Reception Dashboard | `/reception/home` | `ReceptionHomeServlet` | `SecurityFilter(RECEPTION)` | `AppointmentService.receptionDashboard`, `receptionFollowUps`, `receptionAppointments`, `UserService.listStaff` | `/WEB-INF/views/reception/home.jsp` |
 | Reception Appointments | `/reception/appointments` | `ReceptionAppointmentsServlet` | `SecurityFilter(RECEPTION)` | `DoctorService.findAllDoctorsForReception`, `AppointmentService.receptionAppointments` | `/WEB-INF/views/reception/appointments.jsp` |
-| Reception Desk Booking | `/reception/book` | `ReceptionBookingServlet` | `SecurityFilter(RECEPTION)` + CSRF on `POST` | `BookingDraft`, `DoctorService.findPublicDoctors`, `SlotService.findSlotBoard`, `AppointmentService.book(actor, ...)` | `GET`: `reception/book.jsp` (5-step wizard); `POST`: PRG `302 /reception/book?done=true` |
+| Reception Desk Booking | `/reception/book` | `ReceptionBookingServlet` | `SecurityFilter(RECEPTION)` + CSRF on `POST` | `BookingDraft`, `Forms.requiredPhone`/`requiredGmail`, `DoctorService.findPublicDoctors`, `SlotService.findSlotBoard`, `AppointmentService.book` | `GET`: `reception/book.jsp` (5-step wizard); `POST`: PRG `302 /reception/book?done=true` |
 | Reception Reschedule | `/reception/reschedule` | `ReceptionRescheduleServlet` | `SecurityFilter(RECEPTION)` + CSRF on `POST` | `AppointmentService.getAppointmentDetail`, `SlotService.findOpenSlots`, `AppointmentService.rescheduleForReception` | `GET`: `reception/reschedule.jsp`; `POST`: PRG `302 /reception/appointment?id=<newId>` |
 | Reception Cancel | `/reception/cancel` | `CancelServlet` | `SecurityFilter(RECEPTION)` + CSRF on `POST` | `AppointmentService.cancelForReception` | PRG `302` -> `/reception/home` or `/reception/appointments` |
 | Reception Doctors | `/reception/doctors` | `ReceptionDoctorsServlet` | `SecurityFilter(RECEPTION)` | `DoctorService.findAllDoctorsForReception`, `SlotService.findOpenSlots`, `AppointmentService`, `AvailabilityService` | `/WEB-INF/views/reception/doctors.jsp` |
 | Reception Availability & Schedule | `/reception/availability`, `/reception/schedule` | `AvailabilityServlet`, `ScheduleServlet` | `SecurityFilter(RECEPTION)` | `DoctorService.findAllDoctorsForReception`, `AvailabilityService`, `AppointmentService`, `SlotService` | `doctor/availability.jsp`, `doctor/schedule.jsp` (with reception sidebar & doctor dropdown) |
-| Reception Staff Accounts | `/reception/users` | `UserAdminServlet` | `SecurityFilter(RECEPTION)` + CSRF on `POST` | `UserService.listStaff`, `listSpecialties`, `createDoctor`, `createReceptionist`, `updateStaff`, `setActive` | `GET`/error: `reception/users.jsp` (dedicated Doctor & Reception creation forms + separated lists); `POST`: PRG `302 /reception/users` |
-| Health Probe | `/ping` | `PingServlet` | Public | None | `200 text/plain` (`Clinic application is running`) |
+| Reception Staff Accounts | `/reception/users` | `UserAdminServlet` | `SecurityFilter(RECEPTION)` + CSRF on `POST` | `Forms.requiredGmail`/`requiredPassword` (`InputValidation`), `UserService` (`listStaff`, `createDoctor`, `createReceptionist`, `updateStaff`, `setActive`) | `GET`/error: `reception/users.jsp`; `POST`: PRG `302 /reception/users` |
+| Health Probe | `/ping` | `PingServlet` | Public | None | `200 text/plain` (`pong`) |
 
 ---
 
@@ -65,7 +65,7 @@ For JAX-RS `/api/*` requests, `RestSecurityFilter` (`@Priority(AUTHENTICATION)`)
    EncodingFilter -> SecurityFilter -> CsrfFilter (validates _csrf via MessageDigest.isEqual)
    BookingServlet -> AppointmentService.book(actorOrNull, AppointmentRequest) [@Transactional]
      -> TimeRange check + active doctor PESSIMISTIC_WRITE lock (5000ms)
-     -> AvailabilitySlotRepository.existsCoveringInterval(...)
+     -> AvailabilitySlotRepository.findByDoctorAndInterval(...) + containsAlignedSlot(...)
      -> AppointmentRepository.countOverlapping(...)
      -> CodeGenerator.nextCode() (20-char SecureRandom code)
      -> AppointmentRepository.save(...)

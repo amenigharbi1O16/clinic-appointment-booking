@@ -8,16 +8,20 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import tn.clinic.domain.AppointmentRequest;
+import tn.clinic.model.Appointment;
+import tn.clinic.model.AppointmentStatus;
 import tn.clinic.model.AvailabilitySlot;
 import tn.clinic.model.Doctor;
 import tn.clinic.model.Role;
 import tn.clinic.model.Specialty;
 import tn.clinic.model.User;
 import tn.clinic.service.AppointmentService;
+import tn.clinic.service.AvailabilityService;
 import tn.clinic.service.AuthorizationService;
 import tn.clinic.service.ClinicConfig;
 import tn.clinic.service.CodeGenerator;
 import tn.clinic.service.exception.OverlapException;
+import tn.clinic.security.Actor;
 
 import java.lang.reflect.Field;
 import java.time.Clock;
@@ -33,8 +37,11 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** Opt-in PostgreSQL test of two real service booking attempts for the same interval. */
@@ -98,6 +105,78 @@ class PostgreSqlConcurrentBookingTest {
         }
     }
 
+    /** Uses real PostgreSQL transactions to prove cancellation and restoration serialize on the doctor row. */
+    @Test
+    void confirmedCancellationWinsAgainstConcurrentAvailabilityRestorationOnPostgreSql() throws Exception {
+        String token = UUID.randomUUID().toString();
+        LocalDateTime appointmentStart = LocalDateTime.of(2035, 5, 13, 10, 0);
+        String code = "cancel-restore-" + token;
+        Long[] ids = persistDoctorAndFollowUp(token, appointmentStart, code);
+        CountDownLatch cancellationOwnsDoctorLock = new CountDownLatch(1);
+        CountDownLatch releaseCancellation = new CountDownLatch(1);
+        CountDownLatch restorationRequestedLock = new CountDownLatch(1);
+        ExecutorService workers = Executors.newFixedThreadPool(2);
+        try {
+            Future<?> cancellation = workers.submit(() -> recordReceptionCancellation(
+                    ids[0], code, true, cancellationOwnsDoctorLock, releaseCancellation));
+            assertTrue(cancellationOwnsDoctorLock.await(10, TimeUnit.SECONDS),
+                    "Reception cancellation should acquire the doctor write lock.");
+
+            Future<?> restoration = workers.submit(() -> restoreAvailability(
+                    ids[0], appointmentStart, false, restorationRequestedLock, new CountDownLatch(0)));
+            assertTrue(restorationRequestedLock.await(10, TimeUnit.SECONDS),
+                    "Availability restoration should request the same doctor lock.");
+            assertThrows(TimeoutException.class, () -> restoration.get(250, TimeUnit.MILLISECONDS),
+                    "Restoration must wait while Reception holds the doctor lock.");
+
+            releaseCancellation.countDown();
+            cancellation.get(10, TimeUnit.SECONDS);
+            restoration.get(10, TimeUnit.SECONDS);
+            assertEquals(AppointmentStatus.CANCELLED, readStatus(ids[0]));
+        } finally {
+            releaseCancellation.countDown();
+            workers.shutdownNow();
+            workers.awaitTermination(5, TimeUnit.SECONDS);
+            deleteDoctorGraph(ids[0], ids[1], ids[2]);
+        }
+    }
+
+    /** Also covers restoration-first, where cancellation must refresh its stale pre-lock appointment. */
+    @Test
+    void cancellationReloadsAfterWaitingForAvailabilityRestorationOnPostgreSql() throws Exception {
+        String token = UUID.randomUUID().toString();
+        LocalDateTime appointmentStart = LocalDateTime.of(2035, 5, 13, 10, 0);
+        String code = "restore-first-" + token;
+        Long[] ids = persistDoctorAndFollowUp(token, appointmentStart, code);
+        CountDownLatch restorationOwnsDoctorLock = new CountDownLatch(1);
+        CountDownLatch releaseRestoration = new CountDownLatch(1);
+        CountDownLatch cancellationRequestedLock = new CountDownLatch(1);
+        ExecutorService workers = Executors.newFixedThreadPool(2);
+        try {
+            Future<?> restoration = workers.submit(() -> restoreAvailability(
+                    ids[0], appointmentStart, true, restorationOwnsDoctorLock, releaseRestoration));
+            assertTrue(restorationOwnsDoctorLock.await(10, TimeUnit.SECONDS),
+                    "Availability restoration should acquire the doctor write lock.");
+
+            Future<?> cancellation = workers.submit(() -> recordReceptionCancellation(
+                    ids[0], code, false, cancellationRequestedLock, new CountDownLatch(0)));
+            assertTrue(cancellationRequestedLock.await(10, TimeUnit.SECONDS),
+                    "Reception cancellation should request the same doctor lock.");
+            assertThrows(TimeoutException.class, () -> cancellation.get(250, TimeUnit.MILLISECONDS),
+                    "Cancellation must wait while availability restoration holds the doctor lock.");
+
+            releaseRestoration.countDown();
+            restoration.get(10, TimeUnit.SECONDS);
+            cancellation.get(10, TimeUnit.SECONDS);
+            assertEquals(AppointmentStatus.CANCELLED, readStatus(ids[0]));
+        } finally {
+            releaseRestoration.countDown();
+            workers.shutdownNow();
+            workers.awaitTermination(5, TimeUnit.SECONDS);
+            deleteDoctorGraph(ids[0], ids[1], ids[2]);
+        }
+    }
+
     /** Persists a unique graph and commits it so both worker transactions can see it. */
     private Long[] persistDoctorAndAvailability(String token, LocalDateTime dayStart) {
         EntityManager manager = entityManagerFactory.createEntityManager();
@@ -138,6 +217,122 @@ class PostgreSqlConcurrentBookingTest {
         }
     }
 
+    /** Persists one Reception follow-up appointment with no currently available period. */
+    private Long[] persistDoctorAndFollowUp(String token, LocalDateTime start, String code) {
+        EntityManager manager = entityManagerFactory.createEntityManager();
+        try {
+            manager.getTransaction().begin();
+            User user = new User();
+            user.setEmail("doctor-follow-up-" + token + "@test.invalid");
+            user.setPasswordHash("test-hash");
+            user.setFullName("Dr PostgreSQL Follow-up Test");
+            user.setRole(Role.DOCTOR);
+            user.setActive(true);
+            manager.persist(user);
+
+            Specialty specialty = new Specialty("Follow-up Specialty " + token);
+            manager.persist(specialty);
+
+            Doctor doctor = new Doctor();
+            doctor.setUser(user);
+            doctor.setSpecialty(specialty);
+            doctor.setConsultationMinutes(30);
+            manager.persist(doctor);
+            manager.flush();
+
+            Appointment appointment = new Appointment();
+            appointment.setDoctor(doctor);
+            appointment.setCode(code);
+            appointment.setStartTime(start);
+            appointment.setEndTime(start.plusMinutes(30));
+            appointment.setPatientName("Concurrent cancellation patient");
+            appointment.setStatus(AppointmentStatus.RECEPTION_ACTION_REQUIRED);
+            appointment.setReceptionActionRequired(true);
+            appointment.setCreatedAt(start.minusHours(2));
+            manager.persist(appointment);
+            manager.flush();
+
+            Long[] ids = {doctor.getId(), user.getId(), specialty.getId()};
+            manager.getTransaction().commit();
+            return ids;
+        } catch (RuntimeException failure) {
+            if (manager.getTransaction().isActive()) manager.getTransaction().rollback();
+            throw failure;
+        } finally {
+            manager.close();
+        }
+    }
+
+    private void recordReceptionCancellation(Long doctorId, String code, boolean holdLock,
+                                             CountDownLatch lockSignal,
+                                             CountDownLatch continueOperation) {
+        EntityManager manager = entityManagerFactory.createEntityManager();
+        try {
+            manager.getTransaction().begin();
+            AppointmentService service = new AppointmentService();
+            DoctorRepository lockRepository = holdLock
+                    ? new HoldingDoctorRepository(lockSignal, continueOperation)
+                    : new RequestingDoctorRepository(lockSignal);
+            DoctorRepository doctors = injectEntityManager(lockRepository, manager);
+            AppointmentRepository appointments = injectEntityManager(new AppointmentRepository(), manager);
+            setService(service, "doctorRepository", doctors);
+            setService(service, "appointmentRepository", appointments);
+            setService(service, "clinicConfig", new ClinicConfig(
+                    Clock.fixed(LocalDateTime.of(2035, 5, 13, 8, 0).atZone(CLINIC_ZONE).toInstant(), CLINIC_ZONE)));
+            setService(service, "authorizationService", new AuthorizationService());
+            service.cancelForReception(new Actor(40L, "reception@example.test", Role.RECEPTION), code);
+            manager.getTransaction().commit();
+        } catch (Exception failure) {
+            if (manager.getTransaction().isActive()) manager.getTransaction().rollback();
+            throw new IllegalStateException("PostgreSQL cancellation failed.", failure);
+        } finally {
+            if (manager.getTransaction().isActive()) manager.getTransaction().rollback();
+            manager.close();
+        }
+    }
+
+    private void restoreAvailability(Long doctorId, LocalDateTime appointmentStart, boolean holdLock,
+                                     CountDownLatch lockSignal, CountDownLatch continueOperation) {
+        EntityManager manager = entityManagerFactory.createEntityManager();
+        try {
+            manager.getTransaction().begin();
+            AvailabilityService service = new AvailabilityService();
+            DoctorRepository lockRepository = holdLock
+                    ? new HoldingDoctorRepository(lockSignal, continueOperation)
+                    : new RequestingDoctorRepository(lockSignal);
+            DoctorRepository doctors = injectEntityManager(lockRepository, manager);
+            AppointmentRepository appointments = injectEntityManager(new AppointmentRepository(), manager);
+            AvailabilitySlotRepository availability = injectEntityManager(new AvailabilitySlotRepository(), manager);
+            setService(service, "doctorRepository", doctors);
+            setService(service, "appointmentRepository", appointments);
+            setService(service, "availabilitySlotRepository", availability);
+            setService(service, "clinicConfig", new ClinicConfig(
+                    Clock.fixed(LocalDateTime.of(2035, 5, 13, 8, 0).atZone(CLINIC_ZONE).toInstant(), CLINIC_ZONE)));
+            setService(service, "authorizationService", new AuthorizationService());
+            service.addPeriod(new Actor(40L, "reception@example.test", Role.RECEPTION), doctorId,
+                    appointmentStart.minusHours(1), appointmentStart.plusHours(1));
+            manager.getTransaction().commit();
+        } catch (Exception failure) {
+            if (manager.getTransaction().isActive()) manager.getTransaction().rollback();
+            throw new IllegalStateException("PostgreSQL availability restoration failed.", failure);
+        } finally {
+            if (manager.getTransaction().isActive()) manager.getTransaction().rollback();
+            manager.close();
+        }
+    }
+
+    private AppointmentStatus readStatus(Long doctorId) {
+        EntityManager manager = entityManagerFactory.createEntityManager();
+        try {
+            return manager.createQuery(
+                            "SELECT a.status FROM Appointment a WHERE a.doctor.id = :doctorId", AppointmentStatus.class)
+                    .setParameter("doctorId", doctorId)
+                    .getSingleResult();
+        } finally {
+            manager.close();
+        }
+    }
+
     /** Runs the production service algorithm using a worker-owned PostgreSQL transaction. */
     private String attemptBooking(Long doctorId, CountDownLatch overlapReads,
                                   CountDownLatch ready, CountDownLatch start,
@@ -162,7 +357,8 @@ class PostgreSqlConcurrentBookingTest {
             ready.countDown();
             start.await();
             service.book(null, new AppointmentRequest(
-                    doctorId, dayStart.plusMinutes(30), "Concurrent PostgreSQL patient", null, null));
+                    doctorId, dayStart.plusMinutes(30), "Concurrent PostgreSQL patient",
+                    "+21620123456", "concurrent.pg@gmail.com"));
             manager.getTransaction().commit();
             return "BOOKED";
         } catch (OverlapException expected) {
@@ -219,8 +415,8 @@ class PostgreSqlConcurrentBookingTest {
     }
 
     /** Injects a dependency into the directly instantiated service under test. */
-    private static void setService(AppointmentService service, String fieldName, Object value) throws Exception {
-        Field field = AppointmentService.class.getDeclaredField(fieldName);
+    private static void setService(Object service, String fieldName, Object value) throws Exception {
+        Field field = service.getClass().getDeclaredField(fieldName);
         field.setAccessible(true);
         field.set(service, value);
     }
@@ -246,4 +442,47 @@ class PostgreSqlConcurrentBookingTest {
             return count;
         }
     }
+
+    private static final class HoldingDoctorRepository extends DoctorRepository {
+        private final CountDownLatch lockAcquired;
+        private final CountDownLatch continueOperation;
+        private final AtomicBoolean firstLock = new AtomicBoolean(true);
+
+        private HoldingDoctorRepository(CountDownLatch lockAcquired, CountDownLatch continueOperation) {
+            this.lockAcquired = lockAcquired;
+            this.continueOperation = continueOperation;
+        }
+
+        @Override
+        public Doctor findByIdForUpdate(Long doctorId, int timeoutMillis) {
+            Doctor doctor = super.findByIdForUpdate(doctorId, timeoutMillis);
+            if (firstLock.compareAndSet(true, false)) {
+                lockAcquired.countDown();
+                try {
+                    if (!continueOperation.await(10, TimeUnit.SECONDS)) {
+                        throw new IllegalStateException("Timed out waiting to release the PostgreSQL doctor lock.");
+                    }
+                } catch (InterruptedException exception) {
+                    Thread.currentThread().interrupt();
+                    throw new IllegalStateException("PostgreSQL doctor lock holder was interrupted.", exception);
+                }
+            }
+            return doctor;
+        }
+    }
+
+    private static final class RequestingDoctorRepository extends DoctorRepository {
+        private final CountDownLatch lockRequested;
+
+        private RequestingDoctorRepository(CountDownLatch lockRequested) {
+            this.lockRequested = lockRequested;
+        }
+
+        @Override
+        public Doctor findByIdForUpdate(Long doctorId, int timeoutMillis) {
+            lockRequested.countDown();
+            return super.findByIdForUpdate(doctorId, timeoutMillis);
+        }
+    }
+
 }

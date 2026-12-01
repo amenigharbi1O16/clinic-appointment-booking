@@ -1,6 +1,7 @@
 package tn.clinic.rest.dto;
 
 import tn.clinic.domain.AppointmentRequest;
+import tn.clinic.security.InputValidation;
 import tn.clinic.service.exception.ApiValidationException;
 
 import java.time.LocalDate;
@@ -9,14 +10,12 @@ import java.time.LocalTime;
 import java.time.format.DateTimeParseException;
 import java.util.LinkedHashMap;
 import java.util.Map;
-import java.util.regex.Pattern;
 
 /**
  * Validates untrusted JSON fields and converts them to the existing service request type.
  * JavaBean accessors let JSON-B bind the request body's properties.
  */
 public class AppointmentRequestDto {
-    private static final Pattern EMAIL_PATTERN = Pattern.compile("^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$");
 
     private Long doctorId;
     private String date;
@@ -60,19 +59,23 @@ public class AppointmentRequestDto {
         } else if (patientName.trim().length() > 120) {
             errors.put("patientName", "Patient name must be at most 120 characters.");
         }
-        if (patientPhone != null && patientPhone.length() > 40) {
+        if (patientPhone == null || patientPhone.isBlank()) {
+            errors.put("patientPhone", "Patient phone number is required.");
+        } else if (patientPhone.trim().length() > InputValidation.MAX_PHONE_LENGTH) {
             errors.put("patientPhone", "Phone number must be at most 40 characters.");
         }
-        if (patientEmail != null && !patientEmail.isBlank()
-                && (!EMAIL_PATTERN.matcher(patientEmail).matches() || patientEmail.length() > 254)) {
-            errors.put("patientEmail", "Enter a valid email address.");
+        String normalizedEmail = InputValidation.normalizeEmail(patientEmail);
+        if (normalizedEmail.isEmpty()) {
+            errors.put("patientEmail", "Patient email is required.");
+        } else if (!InputValidation.isValidGmail(normalizedEmail)) {
+            errors.put("patientEmail", InputValidation.GMAIL_MESSAGE);
         }
         if (!errors.isEmpty()) {
             throw new ApiValidationException(errors);
         }
 
         return new AppointmentRequest(doctorId, LocalDateTime.of(parsedDate, parsedStart),
-                patientName, patientPhone, patientEmail);
+                patientName.trim(), patientPhone.trim(), normalizedEmail);
     }
 
     public Long getDoctorId() { return doctorId; }

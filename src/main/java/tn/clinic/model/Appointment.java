@@ -144,22 +144,22 @@ public class Appointment {
         this.patientName = patientName;
     }
 
-    /** Returns the optional patient phone number used by reception. */
+    /** Returns the mandatory patient phone number used by reception. */
     public String getPatientPhone() {
         return patientPhone;
     }
 
-    /** Stores the optional phone number, normalized by the booking service. */
+    /** Stores the mandatory phone number, normalized by the booking service. */
     public void setPatientPhone(String patientPhone) {
         this.patientPhone = patientPhone;
     }
 
-    /** Returns the optional patient email address. */
+    /** Returns the mandatory patient Gmail address. */
     public String getPatientEmail() {
         return patientEmail;
     }
 
-    /** Stores the optional email address, normalized by the booking service. */
+    /** Stores the mandatory email address, normalized by the booking service. */
     public void setPatientEmail(String patientEmail) {
         this.patientEmail = patientEmail;
     }

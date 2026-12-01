@@ -56,6 +56,13 @@ public class AppointmentRepository {
         return results.isEmpty() ? null : results.get(0);
     }
 
+    /** Refreshes a managed appointment from the database after its doctor lock is acquired. */
+    public void refresh(Appointment appointment) {
+        if (appointment != null) {
+            entityManager.refresh(appointment);
+        }
+    }
+
     /**
      * Counts active BOOKED appointments overlapping [requestedStart, requestedEnd).
      * CANCELLED, RESCHEDULED, and RECEPTION_ACTION_REQUIRED appointments never count as BOOKED.

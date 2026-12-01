@@ -22,7 +22,6 @@ import java.io.IOException;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.HashMap;
-import java.util.regex.Pattern;
 
 /**
  * Coordinates the anonymous public patient booking workflow.
@@ -35,7 +34,6 @@ import java.util.regex.Pattern;
  */
 @WebServlet("/book")
 public class BookingServlet extends HttpServlet {
-    private static final Pattern EMAIL_PATTERN = Pattern.compile("^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$");
 
     @Inject private BookingDraft bookingDraft;
     @Inject private SlotService slotService;
@@ -88,15 +86,11 @@ public class BookingServlet extends HttpServlet {
             bookingDraft.selectSlot(submittedDoctorId, submittedStart.toLocalDate(), submittedStart);
         }
         String name = Forms.required(request, "patientName", "Patient name", errors);
-        String phone = request.getParameter("patientPhone");
-        String email = request.getParameter("patientEmail");
-        if (phone != null && phone.trim().length() > 40) errors.put("patientPhone", "Phone number must be at most 40 characters.");
-        if (email != null && !email.isBlank()
-                && (!EMAIL_PATTERN.matcher(email.trim()).matches() || email.trim().length() > 254)) {
-            errors.put("patientEmail", "Enter a valid email address.");
-        }
+        String phone = Forms.requiredPhone(request, "patientPhone", "Phone number", errors);
+        String email = Forms.requiredGmail(request, "patientEmail", "Email", errors);
         if (name.length() > 120) errors.put("patientName", "Patient name must be at most 120 characters.");
-        bookingDraft.setPatientDetails(name, phone, email);
+        String draftEmailRaw = request.getParameter("patientEmail");
+        bookingDraft.setPatientDetails(name, phone, draftEmailRaw == null ? email : draftEmailRaw.trim());
         if (bookingDraft.getDoctorId() == null || bookingDraft.getStartTime() == null) {
             errors.put("booking", "Your booking draft expired. Select a time again.");
         }
@@ -109,9 +103,7 @@ public class BookingServlet extends HttpServlet {
                     : request.getSession(false).getAttribute("actor");
             Actor actor = candidate instanceof Actor value ? value : null;
             var confirmation = appointmentService.book(actor, new AppointmentRequest(
-                    bookingDraft.getDoctorId(), bookingDraft.getStartTime(), name,
-                    phone == null ? null : phone.trim(),
-                    email == null ? null : email.trim()));
+                    bookingDraft.getDoctorId(), bookingDraft.getStartTime(), name, phone, email));
             bookingDraft.clear();
             Flash.put(request, "bookingConfirmation", confirmation);
             response.sendRedirect(request.getContextPath() + "/book/done");

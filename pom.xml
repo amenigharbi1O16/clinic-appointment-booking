@@ -349,7 +349,7 @@
             </activation>
             <properties>
                 <clinic.datasource>java:jboss/datasources/ExampleDS</clinic.datasource>
-                <clinic.schema.action>drop-and-create</clinic.schema.action>
+                <clinic.hibernate.hbm2ddl.auto>create-drop</clinic.hibernate.hbm2ddl.auto>
                 <clinic.sql.show>true</clinic.sql.show>
                 <clinic.seed.enabled>true</clinic.seed.enabled>
                 <clinic.demo.visible>true</clinic.demo.visible>
@@ -361,7 +361,7 @@
             <id>prod</id>
             <properties>
                 <clinic.datasource>java:/jboss/datasources/ClinicDS</clinic.datasource>
-                <clinic.schema.action>validate</clinic.schema.action>
+                <clinic.hibernate.hbm2ddl.auto>validate</clinic.hibernate.hbm2ddl.auto>
                 <clinic.sql.show>false</clinic.sql.show>
                 <clinic.seed.enabled>false</clinic.seed.enabled>
                 <clinic.demo.visible>false</clinic.demo.visible>

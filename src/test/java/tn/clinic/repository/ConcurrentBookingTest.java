@@ -87,7 +87,7 @@ class ConcurrentBookingTest extends JpaRepositoryIntegrationTestSupport {
             ready.countDown();
             start.await();
             service.book(null, new AppointmentRequest(doctorId,
-                    LocalDateTime.of(2026, 5, 12, 9, 30), "Concurrent patient", null, null));
+                    LocalDateTime.of(2026, 5, 12, 9, 30), "Concurrent patient", "+21620123456", "concurrent.patient@gmail.com"));
             manager.getTransaction().commit();
             return "BOOKED";
         } catch (OverlapException expected) {

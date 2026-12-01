@@ -254,8 +254,8 @@
                             </div>
 
                             <div class="field">
-                                <label for="recPatientPhone">Phone number</label>
-                                <input id="recPatientPhone" name="patientPhone" type="text" maxlength="40"
+                                <label for="recPatientPhone">Phone number <span class="required-mark">*</span></label>
+                                <input id="recPatientPhone" name="patientPhone" type="text" maxlength="40" required
                                        placeholder="e.g. +216 22 456 789" value="<c:out value='${draft.patientPhone}' />">
                                 <c:if test="${not empty errors.patientPhone}">
                                     <p class="field-error" role="alert"><c:out value="${errors.patientPhone}" /></p>
@@ -263,9 +263,10 @@
                             </div>
 
                             <div class="field">
-                                <label for="recPatientEmail">Email (optional)</label>
-                                <input id="recPatientEmail" name="patientEmail" type="email" maxlength="254"
-                                       placeholder="patient@example.com" value="<c:out value='${draft.patientEmail}' />">
+                                <label for="recPatientEmail">Email <span class="required-mark">*</span></label>
+                                <input id="recPatientEmail" name="patientEmail" type="email" maxlength="254" required
+                                       placeholder="youssef.trabelsi@gmail.com" value="<c:out value='${draft.patientEmail}' />">
+                                <p class="field-hint">Gmail only (fullname@gmail.com).</p>
                                 <c:if test="${not empty errors.patientEmail}">
                                     <p class="field-error" role="alert"><c:out value="${errors.patientEmail}" /></p>
                                 </c:if>

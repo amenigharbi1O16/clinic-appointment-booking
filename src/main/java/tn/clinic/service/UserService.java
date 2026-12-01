@@ -12,14 +12,13 @@ import tn.clinic.repository.DoctorRepository;
 import tn.clinic.repository.SpecialtyRepository;
 import tn.clinic.repository.UserRepository;
 import tn.clinic.security.Actor;
+import tn.clinic.security.InputValidation;
 import tn.clinic.security.PasswordHasher;
 import tn.clinic.service.exception.ForbiddenOperationException;
 import tn.clinic.service.exception.ResourceNotFoundException;
 import tn.clinic.service.exception.UserConflictException;
 
 import java.util.List;
-import java.util.Locale;
-import java.util.regex.Pattern;
 
 /**
  * ============================================================
@@ -38,7 +37,6 @@ import java.util.regex.Pattern;
  */
 @ApplicationScoped
 public class UserService {
-    private static final Pattern EMAIL_PATTERN = Pattern.compile("^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$");
 
     @Inject
     private UserRepository userRepository;
@@ -193,12 +191,15 @@ public class UserService {
 
     /** Validates required account fields and prevents duplicate email addresses. */
     private String validateNewAccount(String email, String password, String fullName) {
-        String normalizedEmail = email == null ? "" : email.trim().toLowerCase(Locale.ROOT);
-        if (!EMAIL_PATTERN.matcher(normalizedEmail).matches() || normalizedEmail.length() > 254) {
-            throw new IllegalArgumentException("Enter a valid email address.");
+        String normalizedEmail = InputValidation.normalizeEmail(email);
+        if (normalizedEmail.isEmpty()) {
+            throw new IllegalArgumentException("Email is required.");
         }
-        if (password == null || password.length() < 10 || password.length() > 72) {
-            throw new IllegalArgumentException("Password must contain 10 to 72 characters.");
+        if (!InputValidation.isValidGmail(normalizedEmail)) {
+            throw new IllegalArgumentException(InputValidation.GMAIL_MESSAGE);
+        }
+        if (!InputValidation.isValidPassword(password)) {
+            throw new IllegalArgumentException(InputValidation.PASSWORD_MESSAGE);
         }
         if (fullName == null || fullName.isBlank() || fullName.trim().length() > 120) {
             throw new IllegalArgumentException("Enter a name of at most 120 characters.");
@@ -212,7 +213,7 @@ public class UserService {
     /** Creates a staff entity with a BCrypt hash and the supplied role. */
     private User newStaffUser(String email, String password, String fullName, Role role) {
         User user = new User();
-        user.setEmail(email.trim().toLowerCase(Locale.ROOT));
+        user.setEmail(InputValidation.normalizeEmail(email));
         user.setPasswordHash(passwordHasher.hash(password));
         user.setFullName(fullName.trim());
         user.setRole(role);

@@ -28,7 +28,6 @@ import java.time.LocalDateTime;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.regex.Pattern;
 
 /**
  * Multi-step Reception Portal workflow for booking an appointment on behalf of a patient.
@@ -41,8 +40,6 @@ import java.util.regex.Pattern;
  */
 @WebServlet("/reception/book")
 public class ReceptionBookingServlet extends HttpServlet {
-
-    private static final Pattern EMAIL_PATTERN = Pattern.compile("^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$");
 
     @Inject private BookingDraft bookingDraft;
     @Inject private DoctorService doctorService;
@@ -117,21 +114,15 @@ public class ReceptionBookingServlet extends HttpServlet {
         }
 
         String name = Forms.required(request, "patientName", "Patient full name", errors);
-        String phone = request.getParameter("patientPhone");
-        String email = request.getParameter("patientEmail");
+        String phone = Forms.requiredPhone(request, "patientPhone", "Phone number", errors);
+        String email = Forms.requiredGmail(request, "patientEmail", "Email", errors);
         if (name.length() > 120) {
             errors.put("patientName", "Patient name must be at most 120 characters.");
         }
-        if (phone != null && phone.trim().length() > 40) {
-            errors.put("patientPhone", "Phone number must be at most 40 characters.");
-        }
-        if (email != null && !email.isBlank()
-                && (!EMAIL_PATTERN.matcher(email.trim()).matches() || email.trim().length() > 254)) {
-            errors.put("patientEmail", "Enter a valid email address.");
-        }
 
+        String draftEmailRaw = request.getParameter("patientEmail");
         bookingDraft.selectSlot(doctorId, selectedDate, startTime);
-        bookingDraft.setPatientDetails(name, phone, email);
+        bookingDraft.setPatientDetails(name, phone, draftEmailRaw == null ? email : draftEmailRaw.trim());
 
         if (!errors.isEmpty()) {
             response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
@@ -145,8 +136,8 @@ public class ReceptionBookingServlet extends HttpServlet {
                     doctorId,
                     startTime,
                     name,
-                    phone == null ? null : phone.trim(),
-                    email == null ? null : email.trim()));
+                    phone,
+                    email));
             bookingDraft.clear();
             Flash.put(request, "receptionBookingConfirmation", confirmation);
             response.sendRedirect(request.getContextPath() + "/reception/book?done=true");

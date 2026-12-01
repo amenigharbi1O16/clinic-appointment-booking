@@ -142,8 +142,8 @@ class RestApiHttpIntegrationTest {
                 "secret-code-1234567890", "Dr Example", LocalDateTime.of(2026, 5, 13, 9, 0),
                 LocalDateTime.of(2026, 5, 13, 9, 30), "Patient Example"));
         String json = "{\"doctorId\":3,\"date\":\"2026-05-13\",\"start\":\"09:00\","
-                + "\"patientName\":\"Patient Example\",\"patientPhone\":\"123\","
-                + "\"patientEmail\":\"patient@example.test\"}";
+                + "\"patientName\":\"Patient Example\",\"patientPhone\":\"+216 20 123 456\","
+                + "\"patientEmail\":\"Patient.Example@Gmail.Com\"}";
 
         HttpResponse<String> response = send("POST", "appointments", json);
 
@@ -157,6 +157,8 @@ class RestApiHttpIntegrationTest {
         assertEquals(3L, request.getValue().doctorId());
         assertEquals(LocalDateTime.of(2026, 5, 13, 9, 0), request.getValue().startTime());
         assertEquals("Patient Example", request.getValue().patientName());
+        assertEquals("+216 20 123 456", request.getValue().patientPhone());
+        assertEquals("patient.example@gmail.com", request.getValue().patientEmail());
     }
 
     @Test
@@ -190,13 +192,38 @@ class RestApiHttpIntegrationTest {
     }
 
     @Test
+    void missingPatientPhoneAndEmailReturnsValidationErrors() throws Exception {
+        HttpResponse<String> missingBoth = send("POST", "appointments",
+                "{\"doctorId\":3,\"date\":\"2026-05-13\",\"start\":\"09:00\","
+                        + "\"patientName\":\"Patient Example\"}");
+
+        assertEquals(400, missingBoth.statusCode());
+        assertTrue(missingBoth.body().contains("patientPhone"));
+        assertTrue(missingBoth.body().contains("patientEmail"));
+        verifyNoInteractions(appointmentService);
+    }
+
+    @Test
+    void nonGmailPatientEmailReturnsValidationError() throws Exception {
+        HttpResponse<String> wrongDomain = send("POST", "appointments",
+                "{\"doctorId\":3,\"date\":\"2026-05-13\",\"start\":\"09:00\","
+                        + "\"patientName\":\"Patient Example\",\"patientPhone\":\"+21620123456\","
+                        + "\"patientEmail\":\"patient@yahoo.com\"}");
+
+        assertEquals(400, wrongDomain.statusCode());
+        assertTrue(wrongDomain.body().contains("patientEmail"));
+        verifyNoInteractions(appointmentService);
+    }
+
+    @Test
     void aPastBookingRejectedByTheServiceBecomesBadRequest() throws Exception {
         when(appointmentService.book(isNull(), any()))
                 .thenThrow(new InvalidTimeRangeException("Choose a start time in the future."));
 
         HttpResponse<String> response = send("POST", "appointments",
                 "{\"doctorId\":3,\"date\":\"2026-05-13\",\"start\":\"09:00\","
-                        + "\"patientName\":\"Patient Example\"}");
+                        + "\"patientName\":\"Patient Example\",\"patientPhone\":\"+21620123456\","
+                        + "\"patientEmail\":\"patient@gmail.com\"}");
 
         assertEquals(400, response.statusCode());
         assertTrue(response.body().contains("BAD_REQUEST"));
@@ -208,7 +235,8 @@ class RestApiHttpIntegrationTest {
         when(appointmentService.book(isNull(), any())).thenThrow(new OverlapException());
         HttpResponse<String> response = send("POST", "appointments",
                 "{\"doctorId\":3,\"date\":\"2026-05-13\",\"start\":\"09:00\","
-                        + "\"patientName\":\"Patient Example\"}");
+                        + "\"patientName\":\"Patient Example\",\"patientPhone\":\"+21620123456\","
+                        + "\"patientEmail\":\"patient@gmail.com\"}");
 
         assertEquals(409, response.statusCode());
         assertTrue(response.body().contains("CONFLICT"));
@@ -254,13 +282,16 @@ class RestApiHttpIntegrationTest {
 
     private HttpResponse<String> get(String path) throws Exception {
         return client.send(HttpRequest.newBuilder(URI.create(baseUrl + path))
-                        .header("Accept", "application/json").GET().build(),
+                        .version(HttpClient.Version.HTTP_1_1)
+                        .header("Accept", "application/json")
+                        .GET().build(),
                 HttpResponse.BodyHandlers.ofString());
     }
 
     private HttpResponse<String> send(String method, String path, String body) throws Exception {
-        HttpRequest.Builder request = HttpRequest.newBuilder(URI.create(baseUrl + path));
-        request.header("Accept", "application/json");
+        HttpRequest.Builder request = HttpRequest.newBuilder(URI.create(baseUrl + path))
+                .version(HttpClient.Version.HTTP_1_1)
+                .header("Accept", "application/json");
         if (body == null) {
             request.method(method, HttpRequest.BodyPublishers.noBody());
         } else {

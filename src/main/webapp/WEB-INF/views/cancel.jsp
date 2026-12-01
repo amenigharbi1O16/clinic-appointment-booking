@@ -90,7 +90,7 @@
             <div class="alert ${receptionAction ? 'alert-warning' : (preview.cancellable ? 'alert-warning' : 'alert-error')}" style="margin-top:18px;">
                 <c:choose>
                     <c:when test="${receptionAction}">
-                        Reception cancellation overrides the 1-hour patient cutoff and permanently cancels this appointment while keeping history.
+                        Record a Reception cancellation only after the patient explicitly asks to cancel. An unanswered call leaves this appointment open for follow-up.
                     </c:when>
                     <c:when test="${preview.cancellable}">
                         <strong>Irreversible action:</strong> cancelling releases this time slot immediately and cannot be undone. (<c:out value="${preview.cutoffMessage}" />)
@@ -110,7 +110,7 @@
             <c:if test="${(receptionAction and preview.status ne 'CANCELLED' and preview.status ne 'RESCHEDULED') or preview.cancellable}">
                 <form method="post"
                       action="${pageContext.request.contextPath}${receptionAction ? '/reception/cancel' : '/cancel'}"
-                      data-confirm="Cancel this appointment permanently? This action cannot be undone.">
+                      data-confirm="${receptionAction ? 'Did the patient explicitly ask to cancel? This permanently cancels the appointment.' : 'Cancel this appointment permanently? This action cannot be undone.'}">
                     <input type="hidden" name="_csrf" value="${csrfToken}">
                     <input type="hidden" name="code" value="<c:out value='${preview.code}' />">
                     <c:if test="${not empty param.returnTo}">
@@ -128,10 +128,10 @@
     <c:if test="${receptionAction and empty preview}">
         <section class="card">
             <div class="alert alert-warning">
-                Reception cancellation overrides the 1-hour cutoff and marks the appointment as CANCELLED while keeping history.
+                Record a Reception cancellation only after the patient explicitly asks to cancel. An unanswered call must leave the follow-up open. Confirming cancellation overrides the 1-hour cutoff and permanently marks the appointment as CANCELLED.
             </div>
             <form class="form-stack" method="post" action="${pageContext.request.contextPath}/reception/cancel"
-                  data-confirm="Cancel this appointment on behalf of the patient?">
+                  data-confirm="Did the patient explicitly ask to cancel? This permanently cancels the appointment.">
                 <input type="hidden" name="_csrf" value="${csrfToken}">
                 <input type="hidden" name="code" value="<c:out value='${code}' />">
                 <c:if test="${not empty param.returnTo}">

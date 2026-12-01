@@ -41,8 +41,8 @@
             Valeur fournie par le profil Maven : dev recrée le schéma,
             tandis que prod utilise validate et ne modifie pas le schéma.
             -->
-            <property name="jakarta.persistence.schema-generation.database.action"
-                      value="@clinic.schema.action@"/>
+            <property name="hibernate.hbm2ddl.auto"
+                      value="@clinic.hibernate.hbm2ddl.auto@"/>
 
             <!--
                 Le profil dev active les logs SQL pour apprendre et diagnostiquer;
@@ -56,6 +56,14 @@
             -->
             <property name="hibernate.format_sql"
                       value="true"/>
+
+            <!--
+                Keep the JTA-enlisted connection open until transaction completion so Hibernate 7
+                lock-timeout post-actions (SET LOCAL lock_timeout reset on PostgreSQL) run on
+                an active managed connection instead of failing with IJ031040 after statement close.
+            -->
+            <property name="hibernate.connection.handling_mode"
+                      value="DELAYED_ACQUISITION_AND_RELEASE_AFTER_TRANSACTION"/>
 
         </properties>
 

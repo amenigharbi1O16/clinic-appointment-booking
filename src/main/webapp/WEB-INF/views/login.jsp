@@ -44,7 +44,7 @@
             <div class="field">
                 <label for="email">Email <span class="required-mark">*</span></label>
                 <input id="email" name="email" type="email" required autocomplete="username"
-                       placeholder="doctor@clinic.test" value="<c:out value='${enteredEmail}' />">
+                       placeholder="fullname@gmail.com" value="<c:out value='${enteredEmail}' />">
             </div>
 
             <div class="field">
@@ -62,20 +62,20 @@
             <div class="demo-box" aria-label="Development demo accounts">
                 <h2>Development Demo Credentials (dev profile only)</h2>
                 <div class="demo-row">
-                    <span><strong>Doctor:</strong> <code>doctor@clinic.test</code> / <code>doctor123</code> (Dr. Ahmed Ben Ali)</span>
-                    <button type="button" class="btn btn-secondary btn-sm" data-fill-email="doctor@clinic.test" data-fill-password="doctor123">Fill</button>
+                    <span><strong>Doctor:</strong> <code>ahmed.benali@gmail.com</code> / <code>Doctor@123</code> (Dr. Ahmed Ben Ali)</span>
+                    <button type="button" class="btn btn-secondary btn-sm" data-fill-email="ahmed.benali@gmail.com" data-fill-password="Doctor@123">Fill</button>
                 </div>
                 <div class="demo-row">
-                    <span><strong>Doctor:</strong> <code>sara@clinic.test</code> / <code>doctor123</code> (Dr. Sara Trabelsi)</span>
-                    <button type="button" class="btn btn-secondary btn-sm" data-fill-email="sara@clinic.test" data-fill-password="doctor123">Fill</button>
+                    <span><strong>Doctor:</strong> <code>sara.trabelsi@gmail.com</code> / <code>Doctor@123</code> (Dr. Sara Trabelsi)</span>
+                    <button type="button" class="btn btn-secondary btn-sm" data-fill-email="sara.trabelsi@gmail.com" data-fill-password="Doctor@123">Fill</button>
                 </div>
                 <div class="demo-row">
-                    <span><strong>Doctor:</strong> <code>youssef@clinic.test</code> / <code>doctor123</code> (Dr. Youssef Gharbi)</span>
-                    <button type="button" class="btn btn-secondary btn-sm" data-fill-email="youssef@clinic.test" data-fill-password="doctor123">Fill</button>
+                    <span><strong>Doctor:</strong> <code>youssef.gharbi@gmail.com</code> / <code>Doctor@123</code> (Dr. Youssef Gharbi)</span>
+                    <button type="button" class="btn btn-secondary btn-sm" data-fill-email="youssef.gharbi@gmail.com" data-fill-password="Doctor@123">Fill</button>
                 </div>
                 <div class="demo-row">
-                    <span><strong>Reception:</strong> <code>reception@clinic.test</code> / <code>reception123</code></span>
-                    <button type="button" class="btn btn-secondary btn-sm" data-fill-email="reception@clinic.test" data-fill-password="reception123">Fill</button>
+                    <span><strong>Reception:</strong> <code>reception.staff@gmail.com</code> / <code>Recept@123</code></span>
+                    <button type="button" class="btn btn-secondary btn-sm" data-fill-email="reception.staff@gmail.com" data-fill-password="Recept@123">Fill</button>
                 </div>
             </div>
         </c:if>

@@ -32,7 +32,7 @@ class UserServiceTest {
     private PasswordHasher passwordHasher;
     private AvailabilityService availabilityService;
     private final AuthorizationService authorization = new AuthorizationService();
-    private final Actor reception = new Actor(1L, "reception@example.test", Role.RECEPTION);
+    private final Actor reception = new Actor(1L, "reception@gmail.com", Role.RECEPTION);
 
     @BeforeEach
     void setUp() throws Exception {
@@ -53,9 +53,13 @@ class UserServiceTest {
     }
 
     @Test
-    void rejectsMalformedEmailBeforeWritingAnAccount() {
+    void rejectsMalformedOrNonGmailEmailBeforeWritingAnAccount() {
         assertThrows(IllegalArgumentException.class, () -> service.createReceptionist(
-                reception, "not-an-email", "LongEnough123", "Reception User"));
+                reception, "not-an-email", "StrongPass1!", "Reception User"));
+        assertThrows(IllegalArgumentException.class, () -> service.createReceptionist(
+                reception, "user@yahoo.com", "StrongPass1!", "Reception User"));
+        assertThrows(IllegalArgumentException.class, () -> service.createDoctor(
+                reception, "doctor@clinic.test", "StrongPass1!", "Dr. Non Gmail", 2L, 30));
 
         verify(users, never()).findByEmail(any());
         verify(users, never()).save(any());
@@ -63,20 +67,32 @@ class UserServiceTest {
     }
 
     @Test
-    void checksDuplicateEmailAfterCaseNormalization() {
-        when(users.findByEmail("doctor@example.test")).thenReturn(new User());
+    void rejectsWeakPasswordsBeforeHashingOrSavingAccount() {
+        for (String weak : List.of("Abcd1!a", "A1!" + "a".repeat(70), "lowercase1!", "NoDigits!!", "NoSpecial12")) {
+            assertThrows(IllegalArgumentException.class, () -> service.createReceptionist(
+                    reception, "reception.staff@gmail.com", weak, "Reception User"),
+                    "Expected rejection for password length=" + weak.length());
+        }
 
-        assertThrows(UserConflictException.class, () -> service.createReceptionist(
-                reception, "  Doctor@Example.Test ", "LongEnough123", "Reception User"));
-
-        verify(users).findByEmail("doctor@example.test");
         verify(users, never()).save(any());
         verifyNoInteractions(passwordHasher);
     }
 
     @Test
-    void createsReceptionAccountWithNormalizedEmailAndOnlyAHash() {
-        when(passwordHasher.hash("LongEnough123")).thenReturn("bcrypt-hash");
+    void checksDuplicateEmailAfterCaseNormalization() {
+        when(users.findByEmail("doctor.smith@gmail.com")).thenReturn(new User());
+
+        assertThrows(UserConflictException.class, () -> service.createReceptionist(
+                reception, "  Doctor.Smith@Gmail.Com ", "LongEnough1!", "Reception User"));
+
+        verify(users).findByEmail("doctor.smith@gmail.com");
+        verify(users, never()).save(any());
+        verifyNoInteractions(passwordHasher);
+    }
+
+    @Test
+    void createsReceptionAccountWithNormalizedGmailAndOnlyAHash() {
+        when(passwordHasher.hash("LongEnough1_")).thenReturn("bcrypt-hash");
         doAnswer(invocation -> {
             User saved = invocation.getArgument(0);
             saved.setId(77L);
@@ -84,16 +100,38 @@ class UserServiceTest {
         }).when(users).save(any(User.class));
 
         Long createdId = service.createReceptionist(
-                reception, " Reception@Example.Test ", "LongEnough123", "  Reception User  ");
+                reception, " Reception.User@Gmail.Com ", "LongEnough1_", "  Reception User  ");
 
         assertEquals(77L, createdId);
         var savedUser = org.mockito.ArgumentCaptor.forClass(User.class);
         verify(users).save(savedUser.capture());
-        assertEquals("reception@example.test", savedUser.getValue().getEmail());
+        assertEquals("reception.user@gmail.com", savedUser.getValue().getEmail());
         assertEquals("Reception User", savedUser.getValue().getFullName());
         assertEquals("bcrypt-hash", savedUser.getValue().getPasswordHash());
         assertEquals(Role.RECEPTION, savedUser.getValue().getRole());
         assertTrue(savedUser.getValue().isActive());
+    }
+
+    @Test
+    void createsDoctorAccountWithMinimum8CharPasswordAndArbitrarySymbol() {
+        var cardio = new tn.clinic.model.Specialty("Cardiology");
+        cardio.setId(2L);
+        when(specialties.findById(2L)).thenReturn(cardio);
+        when(passwordHasher.hash("Abc1234?")).thenReturn("bcrypt-doc-hash");
+        doAnswer(invocation -> {
+            Doctor saved = invocation.getArgument(0);
+            saved.setId(88L);
+            return null;
+        }).when(doctors).save(any(Doctor.class));
+
+        Long doctorId = service.createDoctor(
+                reception, " Dr.Cardio@Gmail.Com ", "Abc1234?", "Dr. Cardio", 2L, 30);
+
+        assertEquals(88L, doctorId);
+        var savedUser = org.mockito.ArgumentCaptor.forClass(User.class);
+        verify(users).save(savedUser.capture());
+        assertEquals("dr.cardio@gmail.com", savedUser.getValue().getEmail());
+        assertEquals("bcrypt-doc-hash", savedUser.getValue().getPasswordHash());
     }
 
     @Test

@@ -81,7 +81,7 @@
             <div class="card-header">
                 <div>
                     <h2>Conflicts Requiring Reception Action</h2>
-                    <p class="field-hint">Appointments whose doctor availability changed or was deactivated are moved to RECEPTION_ACTION_REQUIRED and must be cancelled or rescheduled directly.</p>
+                    <p class="field-hint">Doctor availability no longer covers these appointments, including periods the doctor removed. Contact each patient. If they do not answer, leave the follow-up open; record a cancellation only when the patient explicitly asks to cancel.</p>
                 </div>
                 <span class="badge ${not empty followUps ? 'badge-warning' : 'badge-success'}">
                     <c:out value="${fn:length(followUps)}" /> conflict(s)
@@ -93,6 +93,7 @@
                         <table>
                             <thead>
                             <tr>
+                                <th>Appointment code</th>
                                 <th>Original Time</th>
                                 <th>Doctor</th>
                                 <th>Patient &amp; Contact</th>
@@ -103,6 +104,7 @@
                             <tbody>
                             <c:forEach var="fu" items="${followUps}">
                                 <tr>
+                                    <td><strong><c:out value="${fu.code}" /></strong></td>
                                     <td>
                                         <strong><c:out value="${fn:substring(fu.startTime, 0, 10)}" /></strong><br>
                                         <span class="field-hint"><c:out value="${fn:substring(fu.startTime, 11, 16)}" /> &ndash; <c:out value="${fn:substring(fu.endTime, 11, 16)}" /></span>
@@ -125,7 +127,7 @@
                                             <a class="btn btn-primary btn-sm" href="${pageContext.request.contextPath}/reception/reschedule?id=${fu.appointmentId}">Reschedule</a>
                                             <a class="btn btn-secondary btn-sm" href="${pageContext.request.contextPath}/reception/appointment?id=${fu.appointmentId}">Details</a>
                                             <form method="post" action="${pageContext.request.contextPath}/reception/cancel"
-                                                  data-confirm="Cancel this conflicted appointment on behalf of Reception?">
+                                                  data-confirm="Did the patient explicitly ask to cancel? Confirming permanently cancels this appointment.">
                                                 <input type="hidden" name="_csrf" value="${csrfToken}">
                                                 <input type="hidden" name="code" value="${fu.code}">
                                                 <button class="btn btn-danger btn-sm" type="submit">Cancel</button>

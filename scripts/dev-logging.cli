@@ -1,0 +1,1 @@
+/subsystem=logging/logger=org.hibernate.orm.jdbc.bind:add(level=TRACE)

@@ -83,6 +83,21 @@ class AvailabilityServiceTest {
         assertEquals(start, saved.getValue().getStartTime());
         assertEquals(end, saved.getValue().getEndTime());
         verify(authorization).requireRole(reception, Role.RECEPTION);
+        verify(doctors).refreshLinkedUser(doctor);
+    }
+
+    @Test
+    void inactiveDoctorCannotRestoreAvailabilityAfterItsLockIsAcquired() {
+        Doctor doctor = activeDoctor();
+        doctor.getUser().setActive(false);
+        when(doctors.findByIdForUpdate(3L, 5_000)).thenReturn(doctor);
+
+        assertThrows(tn.clinic.service.exception.ResourceNotFoundException.class,
+                () -> service.addPeriod(reception, 3L, now.plusHours(1), now.plusHours(2)));
+
+        verify(doctors).refreshLinkedUser(doctor);
+        verify(periods, never()).save(any());
+        verify(appointments, never()).findFutureForAvailabilityCheck(any(), any());
     }
 
     @Test
@@ -126,6 +141,9 @@ class AvailabilityServiceTest {
         Appointment conflict = new Appointment();
         conflict.setStartTime(start);
         conflict.setEndTime(start.plusMinutes(30));
+        conflict.setId(44L);
+        conflict.setCode("original-booking-code");
+        conflict.setPatientName("Original Patient");
         conflict.setStatus(AppointmentStatus.RECEPTION_ACTION_REQUIRED);
         conflict.setReceptionActionRequired(true);
 
@@ -139,6 +157,53 @@ class AvailabilityServiceTest {
 
         assertEquals(AppointmentStatus.BOOKED, conflict.getStatus());
         assertFalse(conflict.isReceptionActionRequired());
+        assertEquals(44L, conflict.getId());
+        assertEquals("original-booking-code", conflict.getCode());
+        assertEquals("Original Patient", conflict.getPatientName());
+        verify(appointments, never()).save(any());
+    }
+
+    @Test void conflictingBookedAppointmentKeepsFollowUpOpenWhenAvailabilityReturns() {
+        Doctor doctor = activeDoctor();
+        LocalDateTime start = now.plusHours(3);
+        Appointment conflict = new Appointment();
+        conflict.setStartTime(start);
+        conflict.setEndTime(start.plusMinutes(30));
+        conflict.setStatus(AppointmentStatus.RECEPTION_ACTION_REQUIRED);
+        conflict.setReceptionActionRequired(true);
+
+        when(doctors.findByIdForUpdate(3L, 5_000)).thenReturn(doctor);
+        when(periods.findByDoctorAndInterval(3L, start.minusHours(1), start.plusHours(1))).thenReturn(List.of());
+        when(appointments.findFutureForAvailabilityCheck(3L, now)).thenReturn(List.of(conflict));
+        when(periods.existsCoveringInterval(3L, start, start.plusMinutes(30))).thenReturn(true);
+        when(appointments.countOverlapping(3L, start, start.plusMinutes(30))).thenReturn(1L);
+
+        service.addPeriod(reception, 3L, start.minusHours(1), start.plusHours(1));
+
+        assertEquals(AppointmentStatus.RECEPTION_ACTION_REQUIRED, conflict.getStatus());
+        assertTrue(conflict.isReceptionActionRequired());
+        verify(appointments, never()).save(any());
+    }
+
+    @Test void inconsistentFollowUpFlagDoesNotMakeAppointmentEligibleForRestoration() {
+        Doctor doctor = activeDoctor();
+        LocalDateTime start = now.plusHours(3);
+        Appointment conflict = new Appointment();
+        conflict.setStartTime(start);
+        conflict.setEndTime(start.plusMinutes(30));
+        conflict.setStatus(AppointmentStatus.RECEPTION_ACTION_REQUIRED);
+        conflict.setReceptionActionRequired(false);
+
+        when(doctors.findByIdForUpdate(3L, 5_000)).thenReturn(doctor);
+        when(periods.findByDoctorAndInterval(3L, start.minusHours(1), start.plusHours(1))).thenReturn(List.of());
+        when(appointments.findFutureForAvailabilityCheck(3L, now)).thenReturn(List.of(conflict));
+        when(periods.existsCoveringInterval(3L, start, start.plusMinutes(30))).thenReturn(true);
+
+        service.addPeriod(reception, 3L, start.minusHours(1), start.plusHours(1));
+
+        assertEquals(AppointmentStatus.RECEPTION_ACTION_REQUIRED, conflict.getStatus());
+        assertTrue(conflict.isReceptionActionRequired());
+        verify(appointments, never()).countOverlapping(any(), any(), any());
     }
 
     @Test void doctorMayUpdateOwnAvailabilityPeriodWithoutSiblingOverlap() throws Exception {

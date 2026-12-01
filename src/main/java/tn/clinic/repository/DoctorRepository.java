@@ -103,6 +103,13 @@ public class DoctorRepository {
         );
     }
 
+    /** Refreshes the linked account after locking a doctor when its active state controls an operation. */
+    public void refreshLinkedUser(Doctor doctor) {
+        if (doctor != null && doctor.getUser() != null) {
+            entityManager.refresh(doctor.getUser());
+        }
+    }
+
     /**
      * Retourne tous les médecins.
      *

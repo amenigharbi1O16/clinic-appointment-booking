@@ -165,7 +165,7 @@
                                     <a class="btn btn-primary" href="${pageContext.request.contextPath}/reception/reschedule?id=${detail.appointmentId}">Reschedule Appointment</a>
                                     <c:if test="${not empty detail.code}">
                                         <form method="post" action="${pageContext.request.contextPath}/reception/cancel"
-                                              data-confirm="Cancel this appointment on behalf of the patient? The slot will reopen if covered by availability.">
+                                              data-confirm="Did the patient explicitly ask to cancel? This permanently cancels the appointment. If the patient did not answer, leave it open for follow-up.">
                                             <input type="hidden" name="_csrf" value="${csrfToken}">
                                             <input type="hidden" name="code" value="${detail.code}">
                                             <input type="hidden" name="returnTo" value="appointments">
