@@ -1,5 +1,6 @@
 <%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%@ taglib prefix="c" uri="jakarta.tags.core" %>
+<%-- === MISSION: Staff portal authentication form (Doctor & Reception) with dev-profile-only demo quick-fill hints | Rendered by: LoginServlet (/login) | Uses: layout/header.jspf, layout/footer.jspf, app.js ([data-fill-email]) === --%>
 <c:set var="activeNav" value="login" />
 <!DOCTYPE html>
 <html lang="en">
@@ -16,6 +17,7 @@
         <div>
             <div class="breadcrumb"><a href="${pageContext.request.contextPath}/home">Home</a> / Staff Portal</div>
             <h1>
+                <%-- Tailor heading based on optional ?portal=doctor|reception query parameter --%>
                 <c:choose>
                     <c:when test="${portalMode eq 'doctor'}">Doctor Portal</c:when>
                     <c:when test="${portalMode eq 'reception'}">Reception Portal</c:when>
@@ -26,6 +28,7 @@
         </div>
     </div>
 
+    <%-- Offer quick redirect link when visitor already has an active staff session --%>
     <c:if test="${not empty signedInDashboardPath}">
         <div class="alert alert-info">
             Signed in as <strong><c:out value="${sessionScope.fullName}" /></strong> (<c:out value="${sessionScope.role}" />).
@@ -33,11 +36,14 @@
         </div>
     </c:if>
 
+    <%-- Staff sign-in card --%>
     <section class="card">
+        <%-- Display authentication failure message (HTTP 401 back to login view) --%>
         <c:if test="${not empty error}">
             <div class="alert alert-error" role="alert"><c:out value="${error}" /></div>
         </c:if>
 
+        <%-- CSRF-protected POST credentials form handled by LoginServlet --%>
         <form class="form-stack" method="post" action="${pageContext.request.contextPath}/login">
             <input type="hidden" name="_csrf" value="${csrfToken}">
 
@@ -58,6 +64,7 @@
             </div>
         </form>
 
+        <%-- Render development demo credentials helper strictly when dev profile sets demoVisible=true --%>
         <c:if test="${demoVisible}">
             <div class="demo-box" aria-label="Development demo accounts">
                 <h2>Development Demo Credentials (dev profile only)</h2>

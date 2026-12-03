@@ -1,5 +1,6 @@
 <%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%@ taglib prefix="c" uri="jakarta.tags.core" %>
+<%-- === MISSION: PRG cancellation completion page confirming slot release | Rendered by: CancelDoneServlet (/cancel/done) | Uses: layout/header.jspf, layout/footer.jspf, /slots, /home === --%>
 <c:set var="activeNav" value="cancel" />
 <!DOCTYPE html>
 <html lang="en">
@@ -12,6 +13,7 @@
 <body>
 <%@ include file="/WEB-INF/views/layout/header.jspf" %>
 <main class="page-container page-container--narrow">
+    <%-- Confirmation status card rendered after successful PRG redirect --%>
     <section class="card">
         <div class="card-header">
             <h1>Appointment cancelled</h1>

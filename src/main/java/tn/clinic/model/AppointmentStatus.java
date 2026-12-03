@@ -5,20 +5,21 @@ package tn.clinic.model;
  * MISSION
  * ============================================================
  *
- * Defines the strict persisted lifecycle states of an Appointment:
- * - BOOKED: Active confirmed appointment covered by doctor availability;
- *   displayed on doctor/reception schedules and blocks overlapping slots.
- * - RECEPTION_ACTION_REQUIRED: Conflict state entered automatically when a doctor
- *   removes/changes availability covering this time (or is deactivated). No longer
- *   counted or displayed as BOOKED; requires Reception to cancel or reschedule.
- * - RESCHEDULED: Historical record superseded directly when Reception reschedules
- *   the patient to a new BOOKED appointment; never active/booked and never blocks slots.
- * - CANCELLED: Terminal cancelled record (by patient self-service or Reception);
- *   never active/booked and immediately releases the time interval.
+ * Defines the strict persisted lifecycle states of an {@link Appointment}, governing slot-overlap
+ * blocking, schedule visibility, self-cancellation eligibility, and reception follow-up queues.
+ *
+ * <p><b>Collaborators:</b> Stored on {@link Appointment}; filtered in {@code AppointmentRepository};
+ * transitioned by {@code AppointmentService} and {@code AvailabilityService}; displayed by
+ * {@code CancelServlet}, {@code DoctorAppointmentsServlet}, {@code ReceptionAppointmentsServlet},
+ * {@code ReceptionHomeServlet}, and {@code ReceptionRescheduleServlet}.</p>
  */
 public enum AppointmentStatus {
+    /** Active confirmed visit covered by availability; blocks overlapping slots and shows on schedules. */
     BOOKED,
+    /** Conflict state after availability removal/edit or doctor deactivation; awaits reception action. */
     RECEPTION_ACTION_REQUIRED,
+    /** Historical record superseded when reception reschedules to a new BOOKED appointment; never blocks. */
     RESCHEDULED,
+    /** Terminal cancelled visit (patient self-service or reception); immediately frees the interval. */
     CANCELLED
 }

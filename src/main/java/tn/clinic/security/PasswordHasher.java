@@ -5,60 +5,50 @@ import org.mindrot.jbcrypt.BCrypt;
 
 /**
  * ============================================================
- * MISSION DE LA CLASSE
+ * MISSION
  * ============================================================
  *
- * PasswordHasher centralise toute la gestion des mots de passe.
+ * {@code @ApplicationScoped} CDI bean centralizing BCrypt password hashing and credential
+ * verification so plain-text passwords are never stored in the database or handled directly by
+ * business services.
  *
- * Il permet :
+ * <p><b>Key Responsibilities:</b>
+ * <ul>
+ *   <li>Hashes new staff passwords with a freshly generated per-password salt ({@code COST = 12}).</li>
+ *   <li>Verifies submitted login passwords against persisted {@code User.passwordHash} strings.</li>
+ * </ul>
  *
- * 1. de créer un hash BCrypt ;
- * 2. de vérifier un mot de passe contre son hash.
- *
- * Le reste de l'application ne manipule donc jamais directement
- * BCrypt.
- *
- * Le mot de passe clair n'est jamais enregistré en base.
+ * <p><b>Collaborators:</b> Injected into {@code AuthService} (staff sign-in verification),
+ * {@code UserService} (staff account creation), and {@code DataSeeder} (development account
+ * seeding); resulting hashes are persisted on {@code User} via {@code UserRepository}.</p>
  */
 @ApplicationScoped
 public class PasswordHasher {
 
     /**
-     * Coût BCrypt utilisé pour le hash.
-     *
-     * 12 fournit un niveau de travail suffisamment élevé
-     * pour un projet d'authentification.
+     * BCrypt logarithmic cost factor (2^12 iterations), balancing brute-force resistance with
+     * acceptable login latency for clinic staff authentication.
      */
     private static final int COST = 12;
 
     /**
-     * =========================================================
-     * hash(...)
-     * =========================================================
+     * Hashes a non-blank plain-text password into a salted BCrypt digest (e.g. {@code $2a$12$...}).
      *
-     * Transforme un mot de passe clair en hash BCrypt.
-     *
-     * Exemple :
-     *
-     * "admin123"
-     *
-     * devient une chaîne BCrypt du type :
-     *
-     * $2a$12$...
-     *
-     * Le hash généré contient également le salt.
-     *
-     * @param plainPassword mot de passe clair
-     * @return hash BCrypt
+     * @param plainPassword plain-text password submitted during account creation or seeding
+     * @return salted BCrypt hash string safe for database persistence
+     * @throws IllegalArgumentException if {@code plainPassword} is {@code null} or blank
      */
     public String hash(String plainPassword) {
 
+        // Reject null or whitespace-only passwords before invoking BCrypt salt generation.
         if (plainPassword == null || plainPassword.isBlank()) {
+            // Raise an explicit argument error so blank secrets are never hashed.
             throw new IllegalArgumentException(
                     "Password must not be empty"
             );
         }
 
+        // Generate a per-password salt at COST 12 and compute the BCrypt hash.
         return BCrypt.hashpw(
                 plainPassword,
                 BCrypt.gensalt(COST)
@@ -66,24 +56,22 @@ public class PasswordHasher {
     }
 
     /**
-     * =========================================================
-     * matches(...)
-     * =========================================================
+     * Verifies a plain-text login password against a stored BCrypt hash.
      *
-     * Vérifie un mot de passe clair contre un hash BCrypt.
-     *
-     * @param plainPassword mot de passe fourni par l'utilisateur
-     * @param passwordHash hash stocké en base
-     * @return true si le mot de passe correspond
+     * @param plainPassword candidate password submitted on login
+     * @param passwordHash  persisted BCrypt hash retrieved from {@code User.getPasswordHash()}
+     * @return {@code true} if the candidate password matches the stored BCrypt digest
      */
     public boolean matches(
             String plainPassword,
             String passwordHash) {
 
+        // Return false immediately when either password or stored hash is missing.
         if (plainPassword == null || passwordHash == null) {
             return false;
         }
 
+        // Delegate constant-time salted hash comparison to jBCrypt.
         return BCrypt.checkpw(
                 plainPassword,
                 passwordHash

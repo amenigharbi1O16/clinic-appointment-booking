@@ -26,12 +26,28 @@ import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-/** Real H2 test: two independent transactions compete for one doctor's same slot. */
+/**
+ * ============================================================
+ * MISSION
+ * ============================================================
+ * Multi-threaded H2 JPA concurrency test verifying {@link AppointmentService}
+ * serialization under {@code PESSIMISTIC_WRITE} doctor row locking: when two
+ * concurrent transactions attempt to book the exact same doctor slot at the
+ * same time, exactly one commits {@code BOOKED} and the second fails with {@link OverlapException}.
+ *
+ * Verifies:
+ *   - {@link tn.clinic.service.AppointmentService#book}
+ *   - {@link tn.clinic.repository.DoctorRepository#findByIdForUpdate}
+ *   - {@link tn.clinic.repository.AppointmentRepository#countOverlapping}
+ * ============================================================
+ */
 class ConcurrentBookingTest extends JpaRepositoryIntegrationTestSupport {
 
     private final CountDownLatch overlapReads = new CountDownLatch(2);
 
+    /** Races two independent worker transactions for one doctor slot and verifies 1 BOOKED vs 1 OVERLAP. */
     @Test void exactlyOneConcurrentRequestBooksTheSameInterval() throws Exception {
+        // Arrange: commit doctor + morning availability so both worker EntityManagers can see them.
         Doctor doctor = persistDoctorGraph();
         AvailabilitySlot slot = new AvailabilitySlot();
         slot.setDoctor(doctor);
@@ -40,6 +56,7 @@ class ConcurrentBookingTest extends JpaRepositoryIntegrationTestSupport {
         entityManager.persist(slot);
         entityManager.getTransaction().commit();
 
+        // Synchronize two concurrent workers to launch simultaneously.
         CountDownLatch ready = new CountDownLatch(2);
         CountDownLatch start = new CountDownLatch(1);
         ExecutorService workers = Executors.newFixedThreadPool(2);
@@ -53,6 +70,7 @@ class ConcurrentBookingTest extends JpaRepositoryIntegrationTestSupport {
             List<String> outcomes = List.of(
                     results.get(0).get(15, TimeUnit.SECONDS),
                     results.get(1).get(15, TimeUnit.SECONDS));
+            // Assert: serialization via PESSIMISTIC_WRITE yields 1 success and 1 OverlapException.
             assertEquals(1, outcomes.stream().filter("BOOKED"::equals).count(), outcomes.toString());
             assertEquals(1, outcomes.stream().filter("OVERLAP"::equals).count(), outcomes.toString());
         } finally {
@@ -66,6 +84,7 @@ class ConcurrentBookingTest extends JpaRepositoryIntegrationTestSupport {
     private String attemptBooking(Long doctorId, CountDownLatch ready, CountDownLatch start) throws Exception {
         EntityManager manager = createIndependentEntityManager();
         try {
+            // Wire isolated thread-local EntityManager and repositories before waiting at start barrier.
             manager.getTransaction().begin();
             AppointmentService service = new AppointmentService();
             DoctorRepository doctorRepository = injectEntityManager(new DoctorRepository());
@@ -86,6 +105,7 @@ class ConcurrentBookingTest extends JpaRepositoryIntegrationTestSupport {
             setService(service, "authorizationService", new AuthorizationService());
             ready.countDown();
             start.await();
+            // Execute booking under transaction and commit if uncontested.
             service.book(null, new AppointmentRequest(doctorId,
                     LocalDateTime.of(2026, 5, 12, 9, 30), "Concurrent patient", "+21620123456", "concurrent.patient@gmail.com"));
             manager.getTransaction().commit();
@@ -133,6 +153,7 @@ class ConcurrentBookingTest extends JpaRepositoryIntegrationTestSupport {
             this.bothOverlapReads = bothOverlapReads;
         }
 
+        /** Counts overlap check and briefly pauses to prove lock-based serialization holds off the loser. */
         @Override
         public long countOverlapping(Long doctorId, LocalDateTime requestedStart, LocalDateTime requestedEnd) {
             long count = super.countOverlapping(doctorId, requestedStart, requestedEnd);

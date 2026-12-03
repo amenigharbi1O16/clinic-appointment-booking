@@ -2,7 +2,18 @@ package tn.clinic.rest.dto;
 
 import tn.clinic.model.User;
 
-/** Safe login response: staff identity and the rotated token needed for later state-changing calls. */
+/**
+ * ============================================================
+ * MISSION
+ * ============================================================
+ *
+ * Safe JSON staff-session summary returned by {@code POST /api/auth/login} in {@code AuthResource}.
+ *
+ * <p><b>DTO Contract:</b> Projects an authenticated {@link User} and rotated anti-CSRF secret
+ * (created by {@code StaffSessions.establish}) via {@link #from(User, String)} into safe JSON-B
+ * properties ({@code userId}, {@code email}, {@code fullName}, {@code role}, {@code csrfToken})
+ * without ever exposing password hashes or JPA entity graphs.</p>
+ */
 public class StaffSessionDto {
     private Long userId;
     private String email;
@@ -14,7 +25,15 @@ public class StaffSessionDto {
     public StaffSessionDto() {
     }
 
-    /** Builds the safe JSON fields returned after a successful staff login. */
+    /**
+     * Builds the safe JSON fields returned after a successful staff login.
+     *
+     * @param userId    authenticated staff account identifier
+     * @param email     staff account email address
+     * @param fullName  staff display name
+     * @param role      staff {@code Role} name
+     * @param csrfToken rotated session anti-CSRF token
+     */
     public StaffSessionDto(Long userId, String email, String fullName, String role, String csrfToken) {
         this.userId = userId;
         this.email = email;
@@ -23,8 +42,15 @@ public class StaffSessionDto {
         this.csrfToken = csrfToken;
     }
 
-    /** Copies only presentation-safe staff fields; no JPA entity or password hash reaches JSON. */
+    /**
+     * Copies only presentation-safe staff fields; no JPA entity or password hash reaches JSON.
+     *
+     * @param user      authenticated staff {@link User} entity
+     * @param csrfToken rotated session anti-CSRF secret from {@code StaffSessions.establish}
+     * @return populated {@link StaffSessionDto}
+     */
     public static StaffSessionDto from(User user, String csrfToken) {
+        // Project only presentation-safe User fields alongside the newly rotated session CSRF token.
         return new StaffSessionDto(user.getId(), user.getEmail(), user.getFullName(),
                 user.getRole().name(), csrfToken);
     }

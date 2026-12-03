@@ -44,7 +44,21 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** Opt-in PostgreSQL test of two real service booking attempts for the same interval. */
+/**
+ * ============================================================
+ * MISSION
+ * ============================================================
+ * Opt-in PostgreSQL multi-threaded concurrency tests (enabled when {@code CLINIC_PG_URL} is set)
+ * proving real {@code PESSIMISTIC_WRITE} doctor-row locking serializes competing transactions:
+ *   - Simultaneous booking attempts for the same slot yield 1 BOOKED + 1 OverlapException
+ *   - Reception cancellation and availability restoration serialize cleanly regardless of arrival order
+ *
+ * Verifies:
+ *   - {@link tn.clinic.service.AppointmentService}
+ *   - {@link tn.clinic.service.AvailabilityService}
+ *   - {@link tn.clinic.repository.DoctorRepository#findByIdForUpdate}
+ * ============================================================
+ */
 @EnabledIfEnvironmentVariable(named = "CLINIC_PG_URL", matches = "^jdbc:postgresql:.*$")
 class PostgreSqlConcurrentBookingTest {
     private static final ZoneId CLINIC_ZONE = ZoneId.of("Africa/Tunis");
@@ -105,9 +119,10 @@ class PostgreSqlConcurrentBookingTest {
         }
     }
 
-    /** Uses real PostgreSQL transactions to prove cancellation and restoration serialize on the doctor row. */
+    /** Races Reception cancellation against availability restoration when cancellation acquires the doctor lock first. */
     @Test
     void confirmedCancellationWinsAgainstConcurrentAvailabilityRestorationOnPostgreSql() throws Exception {
+        // Arrange: persist follow-up appointment with no covering availability window.
         String token = UUID.randomUUID().toString();
         LocalDateTime appointmentStart = LocalDateTime.of(2035, 5, 13, 10, 0);
         String code = "cancel-restore-" + token;
@@ -117,11 +132,13 @@ class PostgreSqlConcurrentBookingTest {
         CountDownLatch restorationRequestedLock = new CountDownLatch(1);
         ExecutorService workers = Executors.newFixedThreadPool(2);
         try {
+            // Worker 1 acquires the doctor write lock and pauses before committing cancellation.
             Future<?> cancellation = workers.submit(() -> recordReceptionCancellation(
                     ids[0], code, true, cancellationOwnsDoctorLock, releaseCancellation));
             assertTrue(cancellationOwnsDoctorLock.await(10, TimeUnit.SECONDS),
                     "Reception cancellation should acquire the doctor write lock.");
 
+            // Worker 2 requests the same doctor lock to restore availability and must block while Worker 1 holds it.
             Future<?> restoration = workers.submit(() -> restoreAvailability(
                     ids[0], appointmentStart, false, restorationRequestedLock, new CountDownLatch(0)));
             assertTrue(restorationRequestedLock.await(10, TimeUnit.SECONDS),
@@ -129,6 +146,7 @@ class PostgreSqlConcurrentBookingTest {
             assertThrows(TimeoutException.class, () -> restoration.get(250, TimeUnit.MILLISECONDS),
                     "Restoration must wait while Reception holds the doctor lock.");
 
+            // Release cancellation commit and verify restoration respects final CANCELLED state.
             releaseCancellation.countDown();
             cancellation.get(10, TimeUnit.SECONDS);
             restoration.get(10, TimeUnit.SECONDS);
@@ -141,9 +159,10 @@ class PostgreSqlConcurrentBookingTest {
         }
     }
 
-    /** Also covers restoration-first, where cancellation must refresh its stale pre-lock appointment. */
+    /** Races availability restoration first against Reception cancellation so cancellation refreshes stale pre-lock state. */
     @Test
     void cancellationReloadsAfterWaitingForAvailabilityRestorationOnPostgreSql() throws Exception {
+        // Arrange: persist follow-up appointment with no covering availability window.
         String token = UUID.randomUUID().toString();
         LocalDateTime appointmentStart = LocalDateTime.of(2035, 5, 13, 10, 0);
         String code = "restore-first-" + token;
@@ -153,11 +172,13 @@ class PostgreSqlConcurrentBookingTest {
         CountDownLatch cancellationRequestedLock = new CountDownLatch(1);
         ExecutorService workers = Executors.newFixedThreadPool(2);
         try {
+            // Worker 1 holds doctor lock during restoration before committing.
             Future<?> restoration = workers.submit(() -> restoreAvailability(
                     ids[0], appointmentStart, true, restorationOwnsDoctorLock, releaseRestoration));
             assertTrue(restorationOwnsDoctorLock.await(10, TimeUnit.SECONDS),
                     "Availability restoration should acquire the doctor write lock.");
 
+            // Worker 2 loads appointment pre-lock then blocks waiting for doctor lock.
             Future<?> cancellation = workers.submit(() -> recordReceptionCancellation(
                     ids[0], code, false, cancellationRequestedLock, new CountDownLatch(0)));
             assertTrue(cancellationRequestedLock.await(10, TimeUnit.SECONDS),
@@ -165,6 +186,7 @@ class PostgreSqlConcurrentBookingTest {
             assertThrows(TimeoutException.class, () -> cancellation.get(250, TimeUnit.MILLISECONDS),
                     "Cancellation must wait while availability restoration holds the doctor lock.");
 
+            // Release restoration first, then confirm cancellation refreshes and commits CANCELLED.
             releaseRestoration.countDown();
             restoration.get(10, TimeUnit.SECONDS);
             cancellation.get(10, TimeUnit.SECONDS);
@@ -263,6 +285,7 @@ class PostgreSqlConcurrentBookingTest {
         }
     }
 
+    /** Executes AppointmentService.cancelForReception inside a thread-owned PostgreSQL transaction. */
     private void recordReceptionCancellation(Long doctorId, String code, boolean holdLock,
                                              CountDownLatch lockSignal,
                                              CountDownLatch continueOperation) {
@@ -291,6 +314,7 @@ class PostgreSqlConcurrentBookingTest {
         }
     }
 
+    /** Executes AvailabilityService.addPeriod inside a thread-owned PostgreSQL transaction. */
     private void restoreAvailability(Long doctorId, LocalDateTime appointmentStart, boolean holdLock,
                                      CountDownLatch lockSignal, CountDownLatch continueOperation) {
         EntityManager manager = entityManagerFactory.createEntityManager();
@@ -321,6 +345,7 @@ class PostgreSqlConcurrentBookingTest {
         }
     }
 
+    /** Reads the persisted AppointmentStatus in a clean post-commit EntityManager. */
     private AppointmentStatus readStatus(Long doctorId) {
         EntityManager manager = entityManagerFactory.createEntityManager();
         try {
@@ -429,6 +454,7 @@ class PostgreSqlConcurrentBookingTest {
             this.bothOverlapReads = bothOverlapReads;
         }
 
+        /** Counts overlap check and holds at a brief latch so unserialized locks would double-book. */
         @Override
         public long countOverlapping(Long doctorId, LocalDateTime requestedStart, LocalDateTime requestedEnd) {
             long count = super.countOverlapping(doctorId, requestedStart, requestedEnd);
@@ -443,6 +469,7 @@ class PostgreSqlConcurrentBookingTest {
         }
     }
 
+    /** DoctorRepository spy that acquires the PESSIMISTIC_WRITE lock and pauses until released. */
     private static final class HoldingDoctorRepository extends DoctorRepository {
         private final CountDownLatch lockAcquired;
         private final CountDownLatch continueOperation;
@@ -453,6 +480,7 @@ class PostgreSqlConcurrentBookingTest {
             this.continueOperation = continueOperation;
         }
 
+        /** Acquires the row lock and signals/waits on the first call so the competitor blocks deterministically. */
         @Override
         public Doctor findByIdForUpdate(Long doctorId, int timeoutMillis) {
             Doctor doctor = super.findByIdForUpdate(doctorId, timeoutMillis);
@@ -471,6 +499,7 @@ class PostgreSqlConcurrentBookingTest {
         }
     }
 
+    /** DoctorRepository spy signaling just before requesting the contending PESSIMISTIC_WRITE lock. */
     private static final class RequestingDoctorRepository extends DoctorRepository {
         private final CountDownLatch lockRequested;
 
@@ -478,6 +507,7 @@ class PostgreSqlConcurrentBookingTest {
             this.lockRequested = lockRequested;
         }
 
+        /** Signals lock attempt before blocking on PostgreSQL row lock acquisition. */
         @Override
         public Doctor findByIdForUpdate(Long doctorId, int timeoutMillis) {
             lockRequested.countDown();

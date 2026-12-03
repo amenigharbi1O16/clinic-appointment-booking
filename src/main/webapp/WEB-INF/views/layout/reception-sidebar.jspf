@@ -1,4 +1,6 @@
+<%-- === MISSION: Reception Portal workspace sidebar navigation | Included by: reception/*.jsp and shared staff views (RECEPTION role) | Uses: sessionScope (fullName, email), activeNav, LogoutServlet (/logout) === --%>
 <aside class="portal-sidebar" aria-label="Reception Portal navigation">
+    <%-- Signed-in reception staff identity card --%>
     <div class="portal-sidebar-header">
         <div class="portal-identity">
             <span class="portal-role-tag portal-role-tag--teal">Reception Portal</span>
@@ -6,6 +8,7 @@
             <div class="portal-user-email"><c:out value="${sessionScope.email}" /></div>
         </div>
     </div>
+    <%-- Reception workspace links including shared doctor schedule and availability management --%>
     <nav class="sidebar-nav">
         <a class="sidebar-link ${activeNav eq 'reception-home' ? 'is-active' : ''}" href="${pageContext.request.contextPath}/reception/home">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
@@ -37,6 +40,7 @@
         </a>
     </nav>
     <hr class="sidebar-divider">
+    <%-- CSRF-protected POST logout form handled by LogoutServlet --%>
     <form method="post" action="${pageContext.request.contextPath}/logout">
         <input type="hidden" name="_csrf" value="${not empty csrfToken ? csrfToken : sessionScope.csrfToken}">
         <button class="btn btn-secondary btn-sm btn-block" type="submit">Logout</button>

@@ -6,9 +6,20 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-/** Verifies Gmail-only normalization/validation, mandatory phone validation, and password complexity rules. */
+/**
+ * ============================================================
+ * MISSION
+ * ============================================================
+ * Pure unit tests verifying Gmail-only email normalization/validation,
+ * BCrypt-bounded password complexity rules, and phone number validation.
+ *
+ * Verifies:
+ *   - {@link tn.clinic.security.InputValidation}
+ * ============================================================
+ */
 class InputValidationTest {
 
+    /** Verifies trimmed lowercase normalization and acceptance of standard Gmail addresses. */
     @Test
     void acceptsAndNormalizesValidGmailAddresses() {
         assertTrue(InputValidation.isValidGmail("amira.bensalem@gmail.com"));
@@ -16,6 +27,7 @@ class InputValidationTest {
         assertEquals("john_doe-99@gmail.com", InputValidation.normalizeEmail("  John_Doe-99@GMAIL.COM  "));
     }
 
+    /** Parameterized check rejecting non-Gmail domains, subdomains, plus tags, and malformed strings. */
     @ParameterizedTest
     @ValueSource(strings = {
             "",
@@ -35,8 +47,10 @@ class InputValidationTest {
         assertFalse(InputValidation.isValidGmail(candidate), "Expected rejection for: " + candidate);
     }
 
+    /** Verifies null rejection and exact 254-character maximum email length enforcement. */
     @Test
     void rejectsNullAndOversizedGmailAddress() {
+        // Null and >254-char Gmail addresses must fail while exactly 254 chars succeeds.
         assertFalse(InputValidation.isValidGmail(null));
         String tooLongLocal = "a".repeat(246) + "@gmail.com"; // 256 chars (> 254)
         assertFalse(InputValidation.isValidGmail(tooLongLocal));
@@ -44,12 +58,14 @@ class InputValidationTest {
         assertTrue(InputValidation.isValidGmail(maxValidLocal));
     }
 
+    /** Verifies acceptance at exact 8-character minimum and 72-character BCrypt maximum bounds. */
     @Test
     void acceptsMinimum8AndMaximum72CharacterPasswords() {
         assertTrue(InputValidation.isValidPassword("Abcdef1!"));
         assertTrue(InputValidation.isValidPassword("A1!" + "x".repeat(69))); // 72 chars
     }
 
+    /** Verifies rejection of null, short, oversized (>72), and character-class-deficient passwords. */
     @Test
     void rejectsPasswordsOutsideBoundsOrMissingRequiredCharacterClasses() {
         assertFalse(InputValidation.isValidPassword(null));
@@ -61,6 +77,7 @@ class InputValidationTest {
         assertFalse(InputValidation.isValidPassword("Abcdef12")); // missing special char
     }
 
+    /** Ensures any non-alphanumeric symbol satisfies the special-character complexity requirement. */
     @ParameterizedTest
     @ValueSource(strings = {"@", "#", "!", "$", "%", "&", "*", "_", "-", "+", "?", "/", "^", "~"})
     void acceptsAnyNonAlphanumericSpecialCharacterInPasswords(String symbol) {
@@ -68,6 +85,7 @@ class InputValidationTest {
                 "Expected special character '" + symbol + "' to be accepted");
     }
 
+    /** Verifies valid trimmed phone formats and rejection of blank, null, or >40-char values. */
     @Test
     void enforcesNonBlankBoundedPhoneNumbers() {
         assertTrue(InputValidation.isValidPhone("+216 20 123 456"));

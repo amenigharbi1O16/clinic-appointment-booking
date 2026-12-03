@@ -15,6 +15,20 @@ import tn.clinic.model.User;
 import java.lang.reflect.Field;
 import java.util.UUID;
 
+/**
+ * ============================================================
+ * MISSION
+ * ============================================================
+ * Shared abstract JUnit 5 base harness for H2 JPA integration tests using the
+ * {@code clinicTestPU} persistence unit. Manages EntityManagerFactory lifecycle,
+ * per-test transaction start + automatic rollback isolation, reflective
+ * EntityManager injection, and active Doctor graph fixtures.
+ *
+ * Collaborates with:
+ *   - Persistence unit {@code clinicTestPU} (src/test/resources/META-INF/persistence.xml)
+ *   - Subclasses in {@code tn.clinic.repository} and {@code tn.clinic.service}
+ * ============================================================
+ */
 public abstract class JpaRepositoryIntegrationTestSupport {
 
     private static EntityManagerFactory entityManagerFactory;
@@ -26,11 +40,13 @@ public abstract class JpaRepositoryIntegrationTestSupport {
         return entityManagerFactory.createEntityManager();
     }
 
+    /** Boots the shared H2 EntityManagerFactory once before any subclass test runs. */
     @BeforeAll
     protected static void createTestPersistenceUnit() {
         entityManagerFactory = Persistence.createEntityManagerFactory("clinicTestPU");
     }
 
+    /** Closes the shared EntityManagerFactory after all subclass tests complete. */
     @AfterAll
     protected static void closeTestPersistenceUnit() {
         if (entityManagerFactory != null) {
@@ -38,12 +54,14 @@ public abstract class JpaRepositoryIntegrationTestSupport {
         }
     }
 
+    /** Opens a fresh EntityManager and begins an isolated local transaction before each test. */
     @BeforeEach
     protected void openEntityManagerAndTransaction() {
         entityManager = entityManagerFactory.createEntityManager();
         entityManager.getTransaction().begin();
     }
 
+    /** Rolls back any active test transaction and closes the EntityManager to isolate test data. */
     @AfterEach
     protected void rollBackAndCloseEntityManager() {
         if (entityManager != null) {
@@ -54,6 +72,7 @@ public abstract class JpaRepositoryIntegrationTestSupport {
         }
     }
 
+    /** Reflectively injects the per-test EntityManager into a repository instance. */
     protected <T> T injectEntityManager(T repository) {
         try {
             Field field = repository.getClass().getDeclaredField("entityManager");
@@ -65,6 +84,7 @@ public abstract class JpaRepositoryIntegrationTestSupport {
         }
     }
 
+    /** Persists and flushes a unique active User, Specialty, and 30-min Doctor graph for tests. */
     protected Doctor persistDoctorGraph() {
         String token = UUID.randomUUID().toString();
 

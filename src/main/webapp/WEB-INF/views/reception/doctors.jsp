@@ -1,6 +1,7 @@
 <%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%@ taglib prefix="c" uri="jakarta.tags.core" %>
 <%@ taglib prefix="fn" uri="jakarta.tags.functions" %>
+<%-- === MISSION: Reception Portal doctors directory & today's live coverage cards (windows, booked count, open slots) | Rendered by: ReceptionDoctorsServlet (/reception/doctors) | Uses: layout/header.jspf, layout/reception-sidebar.jspf, layout/footer.jspf, /reception/schedule, /reception/availability, /reception/book === --%>
 <c:set var="activeNav" value="reception-doctors" />
 <!DOCTYPE html>
 <html lang="en">
@@ -27,13 +28,16 @@
             </div>
         </div>
 
+        <%-- Display overview loading error if present --%>
         <c:if test="${not empty error}">
             <div class="alert alert-error" role="alert"><c:out value="${error}" /></div>
         </c:if>
 
+        <%-- Render doctor coverage cards grid or empty-directory prompt --%>
         <c:choose>
             <c:when test="${not empty doctorOverviews}">
                 <div class="cards-grid">
+                    <%-- Iterate over each doctor account and today's computed slot/appointment counts --%>
                     <c:forEach var="row" items="${doctorOverviews}">
                         <c:set var="doc" value="${row.profile}" />
                         <article class="card doctor-card">
@@ -72,6 +76,7 @@
                                    href="${pageContext.request.contextPath}/reception/schedule?doctorId=${doc.doctorId}&amp;date=${todayDate}">View Schedule</a>
                                 <a class="btn btn-secondary btn-sm"
                                    href="${pageContext.request.contextPath}/reception/availability?doctorId=${doc.doctorId}&amp;date=${todayDate}">Availability</a>
+                                <%-- Suppress direct desk booking button when doctor account is INACTIVE --%>
                                 <c:if test="${doc.active}">
                                     <a class="btn btn-primary btn-sm"
                                        href="${pageContext.request.contextPath}/reception/book?doctorId=${doc.doctorId}">Book for Patient</a>

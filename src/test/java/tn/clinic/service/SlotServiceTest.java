@@ -24,7 +24,20 @@ import java.util.List;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
-/** Unit tests for slot generation, past-time filtering, and invalid doctor handling. */
+/**
+ * ============================================================
+ * MISSION
+ * ============================================================
+ * Mockito unit tests verifying {@link SlotService} slot computation,
+ * fixed-clock past filtering, active-appointment overlap exclusion,
+ * slot board status tagging (Past / Available / Booked), and public directory
+ * availability + duration filtering.
+ *
+ * Verifies:
+ *   - {@link tn.clinic.service.SlotService}
+ *   - Collaborates with {@link ClinicConfig} and mocked repositories
+ * ============================================================
+ */
 class SlotServiceTest {
     private SlotService service;
     private DoctorRepository doctors;
@@ -32,6 +45,7 @@ class SlotServiceTest {
     private AppointmentRepository appointments;
     private final LocalDate day = LocalDate.of(2026, 5, 12);
 
+    /** Initializes SlotService with mocked repositories and a fixed Africa/Tunis clock (08:00 local). */
     @BeforeEach
     void setUp() throws Exception {
         service = new SlotService();
@@ -45,22 +59,27 @@ class SlotServiceTest {
                 Instant.parse("2026-05-12T07:00:00Z"), ZoneId.of("Africa/Tunis"))));
     }
 
+    /** Verifies findOpenSlots omits elapsed slots before 08:00 and excludes slots overlapping BOOKED visits. */
     @Test
     void hidesPastIntervalsAndIntervalsOverlappingAnExistingAppointment() {
+        // Arrange: availability 07:00-11:00 with 09:30-10:00 already booked while clock is 08:00 Tunis.
         when(doctors.findById(3L)).thenReturn(activeDoctor());
         when(periods.findByDoctorAndInterval(eq(3L), any(), any())).thenReturn(List.of(
                 period(day.atTime(7, 0), day.atTime(11, 0))));
         when(appointments.findActiveByDoctorAndDay(eq(3L), any(), any())).thenReturn(List.of(
                 appointment(day.atTime(9, 30), day.atTime(10, 0))));
 
+        // Act
         List<AvailableSlot> result = service.findOpenSlots(3L, day);
 
+        // Assert: only future unbooked 30-min intervals (08:30, 09:00, 10:00, 10:30) remain.
         assertEquals(List.of(day.atTime(8, 30), day.atTime(9, 0), day.atTime(10, 0), day.atTime(10, 30)),
                 result.stream().map(AvailableSlot::startTime).toList());
         assertTrue(result.stream().allMatch(slot -> slot.endTime().equals(slot.startTime().plusMinutes(30))));
         verify(appointments).findActiveByDoctorAndDay(eq(3L), any(), any());
     }
 
+    /** Ensures missing or inactive doctor fails with ResourceNotFoundException before querying slots/appointments. */
     @Test
     void rejectsAnInactiveOrMissingDoctorBeforeLoadingAvailability() {
         when(doctors.findById(3L)).thenReturn(null);
@@ -70,6 +89,7 @@ class SlotServiceTest {
         verifyNoInteractions(periods, appointments);
     }
 
+    /** Ensures null doctorId or date fails fast with IllegalArgumentException. */
     @Test
     void requiresDoctorAndDate() {
         assertThrows(IllegalArgumentException.class, () -> service.findOpenSlots(null, day));
@@ -77,6 +97,7 @@ class SlotServiceTest {
         verifyNoInteractions(doctors, periods, appointments);
     }
 
+    /** Fixture builder creating an active 30-minute consultation Doctor entity. */
     private Doctor activeDoctor() {
         User user = new User();
         user.setId(10L);
@@ -90,7 +111,9 @@ class SlotServiceTest {
         return doctor;
     }
 
+    /** Verifies findSlotBoard labels slots accurately as Past, Available, or Booked relative to clock. */
     @Test void findSlotBoardTagsPastBookedAndAvailableSlots() throws Exception {
+        // Arrange: clock at 09:20 Tunis; availability 09:00-10:30; 10:00-10:30 booked.
         ZoneId tunis = ZoneId.of("Africa/Tunis");
         inject("clinicConfig", new ClinicConfig(Clock.fixed(
                 LocalDateTime.of(2026, 5, 12, 9, 20).atZone(tunis).toInstant(), tunis)));
@@ -110,7 +133,10 @@ class SlotServiceTest {
         when(appointments.findActiveByDoctorAndDay(3L, day.atStartOfDay(), day.plusDays(1).atStartOfDay()))
                 .thenReturn(List.of(appointment(day.atTime(10, 0), day.atTime(10, 30))));
 
+        // Act
         var board = service.findSlotBoard(3L, day);
+
+        // Assert: 09:00 is Past, 09:30 is Available, 10:00 is Booked.
         assertEquals(3, board.size());
         assertFalse(board.get(0).available());
         assertEquals("Past", board.get(0).statusLabel());
@@ -120,7 +146,9 @@ class SlotServiceTest {
         assertEquals("Booked", board.get(2).statusLabel());
     }
 
+    /** Verifies findDirectoryDoctors filters by open-slot availability on date and consultation duration. */
     @Test void findDirectoryDoctorsFiltersByAvailabilityAndDuration() throws Exception {
+        // Arrange: clock at 08:00; 30-min cardio doctor has 14:00 slot while 45-min peds doctor has none.
         ZoneId tunis = ZoneId.of("Africa/Tunis");
         inject("clinicConfig", new ClinicConfig(Clock.fixed(
                 LocalDateTime.of(2026, 5, 12, 8, 0).atZone(tunis).toInstant(), tunis)));
@@ -151,13 +179,17 @@ class SlotServiceTest {
         when(periods.findByDoctorAndInterval(eq(2L), any(), any())).thenReturn(List.of());
         when(appointments.findActiveByDoctorAndDay(anyLong(), any(), any())).thenReturn(List.of());
 
+        // Act: filter for open-only doctors with 30-minute visits.
         var items = service.findDirectoryDoctors(null, day, true, "30");
+
+        // Assert: only Dr. Sarah Ben Ali matches with 1 open slot at 14:00.
         assertEquals(1, items.size());
         assertEquals("Dr. Sarah Ben Ali", items.get(0).doctor().fullName());
         assertEquals(1, items.get(0).openSlotCountOnDate());
         assertEquals(day.atTime(14, 0), items.get(0).nextAvailableTime());
     }
 
+    /** Fixture builder creating an AvailabilitySlot window. */
     private AvailabilitySlot period(LocalDateTime start, LocalDateTime end) {
         AvailabilitySlot slot = new AvailabilitySlot();
         slot.setStartTime(start);
@@ -165,6 +197,7 @@ class SlotServiceTest {
         return slot;
     }
 
+    /** Fixture builder creating an active Appointment interval. */
     private Appointment appointment(LocalDateTime start, LocalDateTime end) {
         Appointment appointment = new Appointment();
         appointment.setStartTime(start);
@@ -172,6 +205,7 @@ class SlotServiceTest {
         return appointment;
     }
 
+    /** Reflective field injector for setting mocks and fixed ClinicConfig on SlotService. */
     private void inject(String name, Object value) throws Exception {
         Field field = SlotService.class.getDeclaredField(name);
         field.setAccessible(true);

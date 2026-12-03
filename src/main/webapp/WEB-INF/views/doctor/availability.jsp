@@ -1,6 +1,8 @@
 <%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%@ taglib prefix="c" uri="jakarta.tags.core" %>
 <%@ taglib prefix="fn" uri="jakarta.tags.functions" %>
+<%-- === MISSION: Shared staff availability CRUD console (add, edit, remove working windows) for Doctor own-account & Reception per-doctor management | Rendered by: AvailabilityServlet (/doctor/availability, /reception/availability) | Uses: layout/header.jspf, doctor-sidebar.jspf, reception-sidebar.jspf, layout/footer.jspf, app.js ([data-confirm]) === --%>
+<%-- Resolve portal-specific active navigation and target endpoint based on signed-in role --%>
 <c:set var="activeNav" value="${sessionScope.role eq 'RECEPTION' ? 'reception-availability' : 'doctor-availability'}" />
 <c:set var="availabilityAction" value="${sessionScope.role eq 'RECEPTION' ? '/reception/availability' : '/doctor/availability'}" />
 <!DOCTYPE html>
@@ -14,6 +16,7 @@
 <body>
 <%@ include file="/WEB-INF/views/layout/header.jspf" %>
 <div class="portal-shell">
+    <%-- Render role-isolated sidebar matching Reception vs Doctor portal context --%>
     <c:choose>
         <c:when test="${sessionScope.role eq 'RECEPTION'}">
             <%@ include file="/WEB-INF/views/layout/reception-sidebar.jspf" %>
@@ -26,6 +29,7 @@
         <div class="page-header">
             <div>
                 <div class="breadcrumb">
+                    <%-- Adapt breadcrumb label to Reception vs Doctor workspace --%>
                     <c:choose>
                         <c:when test="${sessionScope.role eq 'RECEPTION'}">Reception Portal / Availability</c:when>
                         <c:otherwise>Doctor Portal / My Availability</c:otherwise>
@@ -38,6 +42,7 @@
                href="${pageContext.request.contextPath}${sessionScope.role eq 'RECEPTION' ? '/reception/schedule' : '/doctor/schedule'}?date=${date}<c:if test='${sessionScope.role eq \"RECEPTION\" and not empty doctorId}'>&amp;doctorId=${doctorId}</c:if>">View Schedule</a>
         </div>
 
+        <%-- Flash feedback and server-side validation/operation error banners --%>
         <c:if test="${not empty message}">
             <div class="alert alert-success" role="status"><c:out value="${message}" /></div>
         </c:if>
@@ -48,10 +53,13 @@
             <div class="alert alert-error" role="alert"><c:out value="${errors.operation}" /></div>
         </c:if>
 
+        <%-- Date and (for Reception) target doctor selector card --%>
         <section class="card">
             <div class="card-header">
                 <h2>Select Date<c:if test="${sessionScope.role eq 'RECEPTION'}"> &amp; Doctor</c:if></h2>
+                <%-- GET selector loading availability windows for the selected date and doctor --%>
                 <form class="form-inline" method="get" action="${pageContext.request.contextPath}${availabilityAction}">
+                    <%-- Expose doctor dropdown only to Reception; Doctors are scoped to their own ID server-side --%>
                     <c:if test="${sessionScope.role eq 'RECEPTION'}">
                         <div class="field">
                             <label for="filterDoctorId">Doctor</label>
@@ -73,6 +81,7 @@
                 </form>
             </div>
 
+            <%-- Horizontal 14-day quick navigation tabs --%>
             <div class="day-tabs" role="navigation" aria-label="Upcoming dates">
                 <c:forEach var="tab" items="${dayTabs}">
                     <a class="day-tab ${tab.selected ? 'is-active' : ''}"
@@ -85,6 +94,7 @@
             </div>
         </section>
 
+        <%-- Inline edit form displayed only when ?editId selects an existing period --%>
         <c:if test="${not empty editSlot}">
             <section class="card" aria-label="Edit availability window">
                 <div class="card-header">
@@ -92,10 +102,12 @@
                     <a class="btn btn-secondary btn-sm"
                        href="${pageContext.request.contextPath}${availabilityAction}?date=${date}<c:if test='${sessionScope.role eq \"RECEPTION\" and not empty doctorId}'>&amp;doctorId=${doctorId}</c:if>">Cancel Edit</a>
                 </div>
+                <%-- CSRF-protected POST edit form (operation=edit); server flags orphaned bookings as RECEPTION_ACTION_REQUIRED --%>
                 <form class="form-inline" method="post" action="${pageContext.request.contextPath}${availabilityAction}">
                     <input type="hidden" name="_csrf" value="${csrfToken}">
                     <input type="hidden" name="operation" value="edit">
                     <input type="hidden" name="slotId" value="${editSlot.id}">
+                    <%-- Preserve target doctorId when Reception edits another doctor's period --%>
                     <c:if test="${sessionScope.role eq 'RECEPTION' and not empty doctorId}">
                         <input type="hidden" name="doctorId" value="${doctorId}">
                     </c:if>
@@ -107,6 +119,7 @@
                         <label for="editStartClock">Start time</label>
                         <input id="editStartClock" name="startClock" type="time" required
                                value="${not empty startClock ? startClock : fn:substring(editSlot.startTime, 11, 16)}">
+                        <%-- Show field validation error for edited start time --%>
                         <c:if test="${not empty errors.startTime}">
                             <p class="field-error" role="alert"><c:out value="${errors.startTime}" /></p>
                         </c:if>
@@ -115,6 +128,7 @@
                         <label for="editEndClock">End time</label>
                         <input id="editEndClock" name="endClock" type="time" required
                                value="${not empty endClock ? endClock : fn:substring(editSlot.endTime, 11, 16)}">
+                        <%-- Show field validation error for edited end time --%>
                         <c:if test="${not empty errors.endTime}">
                             <p class="field-error" role="alert"><c:out value="${errors.endTime}" /></p>
                         </c:if>
@@ -124,12 +138,15 @@
             </section>
         </c:if>
 
+        <%-- Add-period creation card --%>
         <section class="card">
             <h2>Add New Availability Period</h2>
             <p class="field-hint" style="margin-bottom:14px;">Overlapping periods or windows outside active clinic hours are automatically rejected by the server.</p>
+            <%-- CSRF-protected POST creation form (operation=add) handled by AvailabilityServlet --%>
             <form class="form-grid" method="post" action="${pageContext.request.contextPath}${availabilityAction}">
                 <input type="hidden" name="_csrf" value="${csrfToken}">
                 <input type="hidden" name="operation" value="add">
+                <%-- Reception selects target doctor; Doctors automatically bind to own doctor ID --%>
                 <c:if test="${sessionScope.role eq 'RECEPTION'}">
                     <div class="field">
                         <label for="addDoctorId">Doctor <span class="required-mark">*</span></label>
@@ -153,6 +170,7 @@
                 <div class="field">
                     <label for="addStartClock">Start time <span class="required-mark">*</span></label>
                     <input id="addStartClock" name="startClock" type="time" value="${not empty startClock and empty editSlot ? startClock : '09:00'}" required>
+                    <%-- Show add-form startTime validation error only when edit mode is inactive --%>
                     <c:if test="${not empty errors.startTime and empty editSlot}">
                         <p class="field-error" role="alert"><c:out value="${errors.startTime}" /></p>
                     </c:if>
@@ -160,6 +178,7 @@
                 <div class="field">
                     <label for="addEndClock">End time <span class="required-mark">*</span></label>
                     <input id="addEndClock" name="endClock" type="time" value="${not empty endClock and empty editSlot ? endClock : '12:00'}" required>
+                    <%-- Show add-form endTime validation error only when edit mode is inactive --%>
                     <c:if test="${not empty errors.endTime and empty editSlot}">
                         <p class="field-error" role="alert"><c:out value="${errors.endTime}" /></p>
                     </c:if>
@@ -170,11 +189,13 @@
             </form>
         </section>
 
+        <%-- Availability windows table for the selected date --%>
         <section class="card">
             <div class="card-header">
                 <h2>Availability Windows on <c:out value="${date}" /></h2>
                 <span class="badge badge-info"><c:out value="${fn:length(periods)}" /> period(s)</span>
             </div>
+            <%-- Require doctor selection for Reception before rendering daily windows --%>
             <c:choose>
                 <c:when test="${sessionScope.role eq 'RECEPTION' and empty doctorId}">
                     <div class="empty-state">
@@ -193,6 +214,7 @@
                             </tr>
                             </thead>
                             <tbody>
+                            <%-- Iterate over each availability period defined on the chosen date --%>
                             <c:forEach var="period" items="${periods}">
                                 <tr>
                                     <td><c:out value="${fn:substring(period.startTime, 0, 10)}" /></td>
@@ -202,6 +224,7 @@
                                         <div class="table-actions">
                                             <a class="btn btn-secondary btn-sm"
                                                href="${pageContext.request.contextPath}${availabilityAction}?date=${date}<c:if test='${sessionScope.role eq \"RECEPTION\" and not empty doctorId}'>&amp;doctorId=${doctorId}</c:if>&amp;editId=${period.id}">Edit</a>
+                                            <%-- CSRF-protected removal form guarded by app.js confirmation modal --%>
                                             <form method="post" action="${pageContext.request.contextPath}${availabilityAction}"
                                                   data-confirm="Remove this availability window? Booked appointments inside it will remain flagged for review.">
                                                 <input type="hidden" name="_csrf" value="${csrfToken}">
@@ -229,6 +252,7 @@
             </c:choose>
         </section>
 
+        <%-- Upcoming periods overview table across future dates --%>
         <c:if test="${not empty upcomingPeriods}">
             <section class="card">
                 <div class="card-header">
@@ -245,6 +269,7 @@
                         </tr>
                         </thead>
                         <tbody>
+                        <%-- Iterate over future availability periods with quick edit and confirmed removal actions --%>
                         <c:forEach var="up" items="${upcomingPeriods}">
                             <tr>
                                 <td><c:out value="${fn:substring(up.startTime, 0, 10)}" /></td>
@@ -253,6 +278,7 @@
                                     <div class="table-actions">
                                         <a class="btn btn-secondary btn-sm"
                                            href="${pageContext.request.contextPath}${availabilityAction}?date=${fn:substring(up.startTime, 0, 10)}<c:if test='${sessionScope.role eq \"RECEPTION\" and not empty doctorId}'>&amp;doctorId=${doctorId}</c:if>&amp;editId=${up.id}">Edit</a>
+                                        <%-- CSRF-protected removal form guarded by app.js confirmation modal --%>
                                         <form method="post" action="${pageContext.request.contextPath}${availabilityAction}"
                                               data-confirm="Remove this upcoming availability window?">
                                             <input type="hidden" name="_csrf" value="${csrfToken}">

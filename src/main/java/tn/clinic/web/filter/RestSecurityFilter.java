@@ -17,12 +17,28 @@ import tn.clinic.service.UserService;
 import java.io.IOException;
 
 /**
- * Bridges verified HTTP-session staff identity into JAX-RS endpoints under {@code /api/*}.
+ * ============================================================
+ * MISSION
+ * ============================================================
  *
- * <p><b>MISSION:</b> Reject unauthenticated requests to protected REST endpoints and preserve
- * active Reception actor identity for desk bookings without inventing a second auth mechanism.<br>
- * <b>Flow:</b> Inspects REST path -> checks session {@link Actor} against {@link UserService#isActiveActor}
- * -> installs {@code ActorPrincipal} into JAX-RS {@link SecurityContext} or aborts with 401 JSON.</p>
+ * Bridges verified HTTP-session staff identity into JAX-RS endpoints mounted under {@code /api/*}
+ * via {@link tn.clinic.rest.RestApplication}. Rejects unauthenticated requests to staff schedule
+ * reads ({@code GET /api/doctors/{id}/schedule}) with HTTP 401 JSON and propagates an active
+ * {@link Actor} identity into {@code POST /api/appointments} so Reception bookings keep their
+ * {@code bookedBy} audit trail without creating a second authentication token mechanism.
+ *
+ * Route & filter ordering:
+ *   - Runs inside JAX-RS at {@link Priorities#AUTHENTICATION} after servlet filters
+ *     ({@code EncodingFilter -> SecurityFilter -> CsrfFilter -> RestApplication / RestSecurityFilter}).
+ *   - Protected schedule: {@code GET /api/doctors/{id}/schedule} (401 JSON if unauthenticated).
+ *   - Actor-aware write: {@code POST /api/appointments} (anonymous public callers allowed; active
+ *     staff session installed as {@link tn.clinic.rest.security.ActorPrincipal}).
+ *
+ * Collaborators:
+ *   - Services & security: {@link UserService}, {@link Actor}, {@link tn.clinic.rest.security.ActorPrincipal}
+ *   - REST endpoints & DTOs: {@link tn.clinic.rest.RestApplication},
+ *     {@link tn.clinic.rest.DoctorResource}, {@link tn.clinic.rest.AppointmentResource},
+ *     {@link ErrorResponseDto}
  */
 @Provider
 @Priority(Priorities.AUTHENTICATION)
@@ -34,26 +50,38 @@ public class RestSecurityFilter implements ContainerRequestFilter {
     @Inject
     private UserService userService;
 
-    /** Protects staff schedules and propagates an active actor to the reception booking service. */
+    /**
+     * Inspects incoming JAX-RS routes, aborts unauthenticated staff schedule requests with 401 JSON,
+     * and installs a session-backed {@link SecurityContext} carrying {@link tn.clinic.rest.security.ActorPrincipal} when an
+     * active staff session is present.
+     *
+     * @param requestContext JAX-RS container request context for the matched REST call
+     */
     @Override
     public void filter(ContainerRequestContext requestContext) throws IOException {
+        // Normalize leading/trailing slashes and split into segments to handle container prefix differences.
         String path = requestContext.getUriInfo().getPath();
         String normalizedPath = path == null ? "" : path.replaceAll("^/+|/+$", "");
         String[] segments = normalizedPath.isEmpty() ? new String[0] : normalizedPath.split("/");
         int segmentCount = segments.length;
         // RESTEasy may expose the application prefix in UriInfo on the target server.
+        // Match /doctors/{id}/schedule regardless of optional leading application segment.
         boolean protectedSchedule = segmentCount >= 3
                 && "doctors".equals(segments[segmentCount - 3])
                 && "schedule".equals(segments[segmentCount - 1]);
+        // Match POST /appointments so signed-in Reception staff propagate into AppointmentService.book().
         boolean receptionAwareBooking = "POST".equalsIgnoreCase(requestContext.getMethod())
                 && segmentCount > 0
                 && "appointments".equals(segments[segmentCount - 1]);
+        // Skip session lookup for purely public REST endpoints (doctors list, slots, csrf, login, cancel).
         if (!protectedSchedule && !receptionAwareBooking) {
             return;
         }
+        // Inspect existing HTTP session without creating one and revalidate active database status.
         var session = httpRequest.getSession(false);
         Object candidate = session == null ? null : session.getAttribute("actor");
         if (!(candidate instanceof Actor actor) || !userService.isActiveActor(actor)) {
+            // Abort staff schedule endpoint with 401 JSON; anonymous POST /appointments proceeds as public.
             if (protectedSchedule) {
                 requestContext.abortWith(Response.status(Response.Status.UNAUTHORIZED)
                         .type(jakarta.ws.rs.core.MediaType.APPLICATION_JSON)
@@ -69,13 +97,13 @@ public class RestSecurityFilter implements ContainerRequestFilter {
         boolean secureRequest = requestContext.getSecurityContext().isSecure();
         // Carry the verified session identity through the standard JAX-RS security context.
         requestContext.setSecurityContext(new SecurityContext() {
-            /** Returns the identity that passed the active-session check above. */
+            /** Returns the verified session identity wrapped as an {@code ActorPrincipal}. */
             @Override
             public java.security.Principal getUserPrincipal() {
                 return new tn.clinic.rest.security.ActorPrincipal(actor);
             }
 
-            /** Answers standard JAX-RS role checks using the verified session role. */
+            /** Answers JAX-RS role checks using the verified session actor role. */
             @Override
             public boolean isUserInRole(String role) {
                 return actor.role().name().equals(role);
@@ -87,7 +115,7 @@ public class RestSecurityFilter implements ContainerRequestFilter {
                 return secureRequest;
             }
 
-            /** Names the server-side session as the authentication mechanism. */
+            /** Reports the server-side HTTP session as the authentication scheme. */
             @Override
             public String getAuthenticationScheme() {
                 return "SESSION";

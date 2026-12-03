@@ -1,6 +1,7 @@
 <%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%@ taglib prefix="c" uri="jakarta.tags.core" %>
 <%@ taglib prefix="fn" uri="jakarta.tags.functions" %>
+<%-- === MISSION: PRG booking confirmation receipt displaying appointment details & 20-char cancellation code | Rendered by: BookingDoneServlet (/book/done) | Uses: layout/header.jspf, layout/footer.jspf, app.js ([data-copy-code], [data-print-receipt]) === --%>
 <c:set var="activeNav" value="slots" />
 <!DOCTYPE html>
 <html lang="en">
@@ -13,6 +14,7 @@
 <body>
 <%@ include file="/WEB-INF/views/layout/header.jspf" %>
 <main class="page-container page-container--narrow">
+    <%-- Printable confirmation receipt card --%>
     <section class="card">
         <div class="card-header">
             <div style="display:flex; align-items:center; gap:12px;">
@@ -27,11 +29,13 @@
             <span class="badge badge-success">BOOKED</span>
         </div>
 
+        <%-- Confirmed consultation summary fields --%>
         <dl class="detail-list">
             <div class="detail-item">
                 <dt>Doctor</dt>
                 <dd><c:out value="${confirmation.doctorName}" /></dd>
             </div>
+            <%-- Include specialty badge when doctor metadata was resolved --%>
             <c:if test="${not empty confirmedDoctor}">
                 <div class="detail-item">
                     <dt>Specialty</dt>
@@ -55,6 +59,7 @@
             </div>
         </dl>
 
+        <%-- Highlighted bearer cancellation code with clipboard copy helper --%>
         <div class="code-card">
             <h2 style="margin:0 0 6px; font-size:1.05rem;">Your cancellation code</h2>
             <p class="muted-desc">Keep this code. You will need it if you want to cancel this appointment (up to 1 hour before start).</p>
@@ -64,10 +69,12 @@
             </div>
         </div>
 
+        <%-- Receipt print and next-step navigation links (hidden on print) --%>
         <div class="form-actions no-print" style="margin-top:20px;">
             <button type="button" class="btn btn-primary" data-print-receipt="true">Print appointment</button>
             <a class="btn btn-secondary" href="${pageContext.request.contextPath}/slots">Book another appointment</a>
             <a class="btn btn-secondary" href="${pageContext.request.contextPath}/home">Back to Home</a>
+            <%-- Provide direct shortcut back to Reception list when booked by signed-in Reception staff --%>
             <c:if test="${sessionScope.role eq 'RECEPTION'}">
                 <a class="btn btn-secondary" href="${pageContext.request.contextPath}/reception/appointments">Reception Appointments</a>
             </c:if>

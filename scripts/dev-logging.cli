@@ -1,1 +1,7 @@
+# ============================================================
+# MISSION
+# ============================================================
+# WildFly CLI script enabling Hibernate JDBC bind-parameter TRACE logging
+# in local development diagnostics (never run in production).
+# ============================================================
 /subsystem=logging/logger=org.hibernate.orm.jdbc.bind:add(level=TRACE)

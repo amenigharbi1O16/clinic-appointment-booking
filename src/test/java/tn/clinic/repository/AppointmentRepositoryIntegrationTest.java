@@ -14,10 +14,25 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
+/**
+ * ============================================================
+ * MISSION
+ * ============================================================
+ * H2 JPA repository integration tests verifying {@link AppointmentRepository}
+ * lookup by unique code, EnumType.STRING persistence, duplicate-code unique
+ * constraint enforcement, active-only day queries, JPQL fetch joins, and
+ * Criteria API dashboard/Reception filters.
+ *
+ * Verifies:
+ *   - {@link tn.clinic.repository.AppointmentRepository}
+ *   - {@link tn.clinic.model.Appointment} constraints and JPA mappings
+ * ============================================================
+ */
 class AppointmentRepositoryIntegrationTest extends JpaRepositoryIntegrationTestSupport {
 
     private final AppointmentRepository repository = new AppointmentRepository();
 
+    /** Verifies save, findByCode, EnumType.STRING storage in DB column, and missing-code null result. */
     @Test
     void savesAndFindsAppointmentByItsUniquePublicCode() {
         injectEntityManager(repository);
@@ -36,6 +51,7 @@ class AppointmentRepositoryIntegrationTest extends JpaRepositoryIntegrationTestS
         assertEquals(doctor.getId(), found.getDoctor().getId());
         assertEquals(AppointmentStatus.BOOKED, found.getStatus());
         assertEquals(LocalDateTime.of(2030, 4, 1, 12, 0), found.getCreatedAt());
+        // Native query confirms AppointmentStatus persists as string name rather than integer ordinal.
         Object storedStatus = entityManager.createNativeQuery(
                         "SELECT status FROM appointment WHERE id = :appointmentId")
                 .setParameter("appointmentId", found.getId())
@@ -45,6 +61,7 @@ class AppointmentRepositoryIntegrationTest extends JpaRepositoryIntegrationTestS
         assertNull(repository.findByCode("missing-" + UUID.randomUUID()));
     }
 
+    /** Verifies the database unique constraint on appointment.code raises PersistenceException on duplicates. */
     @Test
     void databaseRejectsDuplicateAppointmentCodes() {
         injectEntityManager(repository);
@@ -64,6 +81,7 @@ class AppointmentRepositoryIntegrationTest extends JpaRepositoryIntegrationTestS
         });
     }
 
+    /** Ensures findActiveByDoctorAndDay returns only BOOKED rows and excludes follow-up/rescheduled/cancelled rows. */
     @Test
     void activeDayQueryReturnsOnlyBookedRowsExcludingCancelledRescheduledAndConflicted() {
         injectEntityManager(repository);
@@ -94,6 +112,7 @@ class AppointmentRepositoryIntegrationTest extends JpaRepositoryIntegrationTestS
         assertEquals(booked.getCode(), active.get(0).getCode());
     }
 
+    /** Verifies future availability check and Reception follow-up queries hydrate doctor/user graph via fetch joins. */
     @Test
     void futureAndReceptionQueriesUseJpqlCompliantFetchJoins() {
         injectEntityManager(repository);
@@ -115,8 +134,10 @@ class AppointmentRepositoryIntegrationTest extends JpaRepositoryIntegrationTestS
         assertNotNull(receptionFollowUps.get(0).getDoctor().getUser().getFullName());
     }
 
+    /** Verifies dashboard counters, detail fetch-join, doctor filter query, and Reception Criteria search. */
     @Test
     void criteriaFiltersAndDashboardCountersMatchPersistedData() {
+        // Arrange: persist one appointment per AppointmentStatus with distinct patient names.
         injectEntityManager(repository);
         Doctor doctor = persistDoctorGraph();
         Appointment bookedMorning = appointment(
@@ -146,6 +167,7 @@ class AppointmentRepositoryIntegrationTest extends JpaRepositoryIntegrationTestS
         LocalDateTime nextDayStart = dayStart.plusDays(1);
         LocalDateTime beforeMorning = LocalDateTime.of(2030, 4, 3, 8, 0);
 
+        // Assert dashboard KPI counters and next-appointment lookup.
         assertEquals(1L, repository.countBookedByDoctorAndRange(doctor.getId(), dayStart, nextDayStart));
         assertEquals(1L, repository.countUpcomingBookedByDoctor(doctor.getId(), beforeMorning));
         assertEquals(1L, repository.countConflictsByDoctorFrom(doctor.getId(), beforeMorning));
@@ -154,6 +176,7 @@ class AppointmentRepositoryIntegrationTest extends JpaRepositoryIntegrationTestS
         assertEquals(1L, repository.countByStatus(AppointmentStatus.RESCHEDULED));
         assertEquals(1L, repository.countReceptionFollowUps(beforeMorning));
 
+        // Assert detail hydration and Criteria API filters for Doctor and Reception search views.
         var detail = repository.findByIdWithDetails(conflictFlagged.getId());
         assertNotNull(detail);
         assertEquals(doctor.getSpecialty().getName(), detail.getDoctor().getSpecialty().getName());
@@ -168,6 +191,7 @@ class AppointmentRepositoryIntegrationTest extends JpaRepositoryIntegrationTestS
         assertEquals(conflictFlagged.getCode(), followUpSearch.get(0).getCode());
     }
 
+    /** Fixture builder creating an Appointment with patient contact metadata and status. */
     private Appointment appointment(
             Doctor doctor,
             String code,
@@ -189,6 +213,7 @@ class AppointmentRepositoryIntegrationTest extends JpaRepositoryIntegrationTestS
         return appointment;
     }
 
+    /** Helper constructing a LocalDateTime on fixed date 2030-04-03. */
     private LocalDateTime time(int hour, int minute) {
         return LocalDateTime.of(2030, 4, 3, hour, minute);
     }

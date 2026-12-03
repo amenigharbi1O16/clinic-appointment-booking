@@ -1,6 +1,7 @@
 <%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%@ taglib prefix="c" uri="jakarta.tags.core" %>
 <%@ taglib prefix="fn" uri="jakarta.tags.functions" %>
+<%-- === MISSION: Doctor Portal own-appointments table with date & status filters | Rendered by: DoctorAppointmentsServlet (/doctor/appointments) | Uses: layout/header.jspf, layout/doctor-sidebar.jspf, layout/footer.jspf, /doctor/appointment === --%>
 <c:set var="activeNav" value="doctor-appointments" />
 <!DOCTYPE html>
 <html lang="en">
@@ -24,10 +25,12 @@
             <a class="btn btn-secondary" href="${pageContext.request.contextPath}/doctor/dashboard">Back to Dashboard</a>
         </div>
 
+        <%-- Show invalid filter or service error alert --%>
         <c:if test="${not empty error}">
             <div class="alert alert-error" role="alert"><c:out value="${error}" /></div>
         </c:if>
 
+        <%-- GET filter form for date and appointment lifecycle status --%>
         <section class="card">
             <form class="form-inline" method="get" action="${pageContext.request.contextPath}/doctor/appointments">
                 <div class="field">
@@ -49,11 +52,13 @@
             </form>
         </section>
 
+        <%-- Own-doctor consultation table (strictly scoped by DoctorAppointmentsServlet / AppointmentService) --%>
         <section class="card">
             <div class="card-header">
                 <h2>Consultations</h2>
                 <span class="badge badge-neutral"><c:out value="${fn:length(appointments)}" /> record(s)</span>
             </div>
+            <%-- Render matching appointments table or empty-filter message --%>
             <c:choose>
                 <c:when test="${not empty appointments}">
                     <div class="table-wrap">
@@ -69,17 +74,20 @@
                             </tr>
                             </thead>
                             <tbody>
+                            <%-- Iterate over each consultation assigned to the signed-in doctor --%>
                             <c:forEach var="entry" items="${appointments}">
                                 <tr>
                                     <td><c:out value="${fn:substring(entry.startTime, 0, 10)}" /></td>
                                     <td><strong><c:out value="${fn:substring(entry.startTime, 11, 16)}" /> &ndash; <c:out value="${fn:substring(entry.endTime, 11, 16)}" /></strong></td>
                                     <td><c:out value="${entry.patientName}" /></td>
                                     <td>
+                                        <%-- Display available phone/email contact details or fallback label --%>
                                         <c:if test="${not empty entry.patientPhone}"><c:out value="${entry.patientPhone}" /><br></c:if>
                                         <c:if test="${not empty entry.patientEmail}"><span class="field-hint"><c:out value="${entry.patientEmail}" /></span></c:if>
                                         <c:if test="${empty entry.patientPhone and empty entry.patientEmail}"><span class="field-hint">Not provided</span></c:if>
                                     </td>
                                     <td>
+                                        <%-- Map appointment status to badge color --%>
                                         <c:set var="statusBadgeClass" value="badge-neutral" />
                                         <c:if test="${entry.status eq 'BOOKED'}"><c:set var="statusBadgeClass" value="badge-success" /></c:if>
                                         <c:if test="${entry.status eq 'RECEPTION_ACTION_REQUIRED'}"><c:set var="statusBadgeClass" value="badge-warning" /></c:if>

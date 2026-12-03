@@ -1,3 +1,15 @@
+-- ============================================================
+-- MISSION
+-- ============================================================
+-- Idempotent psql bootstrap script for provisioning PostgreSQL in production:
+--   1. Create least-privilege runtime role clinic_app (if missing) and prompt for password
+--   2. Create target database owned by clinic_app (default: clinic_booking) if missing
+--   3. Apply src/main/resources/db/schema-postgres.sql and scripts/production-catalog.sql
+--      as clinic_app only when the public schema is empty (refusing partial/existing schemas)
+--   4. Run scripts/verify-postgres-schema.sql to audit objects and constraints
+-- ============================================================
+
+-- Abort immediately on any psql/SQL error.
 \set ON_ERROR_STOP on
 
 -- Create a least-privilege runtime role only when it does not already exist.
@@ -17,12 +29,13 @@ SELECT COALESCE(
 \password clinic_app
 \endif
 
--- Never drop or replace an existing database (default: clinic_booking).
+-- Default target database name to clinic_booking when -v db_name=... is not supplied.
 \if :{?db_name}
 \else
 \set db_name clinic_booking
 \endif
 
+-- Never drop or replace an existing database (default: clinic_booking).
 SELECT NOT EXISTS (SELECT 1 FROM pg_database WHERE datname = :'db_name') AS create_clinic_db \gset
 \if :create_clinic_db
 CREATE DATABASE :db_name OWNER clinic_app;
@@ -30,6 +43,7 @@ CREATE DATABASE :db_name OWNER clinic_app;
 \echo Existing database retained; ownership and schema are checked below.
 \endif
 
+-- Switch session into the target application database before inspecting public schema objects.
 \connect :db_name
 
 -- schema-postgres.sql is only applied to an empty public schema. Existing tables
@@ -50,4 +64,5 @@ RESET ROLE;
 \quit 3
 \endif
 
+-- Run post-bootstrap structural and constraint verification queries.
 \i scripts/verify-postgres-schema.sql

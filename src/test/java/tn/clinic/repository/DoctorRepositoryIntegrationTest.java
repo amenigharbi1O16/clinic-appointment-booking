@@ -14,8 +14,22 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
+/**
+ * ============================================================
+ * MISSION
+ * ============================================================
+ * H2 JPA integration tests verifying {@link DoctorRepository} queries,
+ * pessimistic lock validation, active-doctor filtering, specialty filtering,
+ * eager user/specialty fetch joins, and bidirectional {@link Doctor} inverse mappings.
+ *
+ * Verifies:
+ *   - {@link tn.clinic.repository.DoctorRepository}
+ *   - {@link tn.clinic.model.Doctor} JPA relationship mappings
+ * ============================================================
+ */
 class DoctorRepositoryIntegrationTest extends JpaRepositoryIntegrationTestSupport {
 
+    /** Verifies findByUserId, PESSIMISTIC_WRITE lock loading, null miss handling, and negative timeout guard. */
     @Test
     void findsDoctorByAccountAndLoadsForUpdateInsideTransaction() {
         DoctorRepository repository = injectEntityManager(new DoctorRepository());
@@ -28,6 +42,7 @@ class DoctorRepositoryIntegrationTest extends JpaRepositoryIntegrationTestSuppor
                 () -> repository.findByIdForUpdate(doctor.getId(), -1));
     }
 
+    /** Verifies findAll() eagerly loads user & specialty associations ordered alphabetically by doctor name. */
     @Test
     void doctorListFetchesAccountAndSpecialtyInDisplayOrder() {
         DoctorRepository repository = injectEntityManager(new DoctorRepository());
@@ -45,6 +60,7 @@ class DoctorRepositoryIntegrationTest extends JpaRepositoryIntegrationTestSuppor
         assertNotNull(doctors.get(0).getSpecialty().getName());
     }
 
+    /** Verifies findAllActive() excludes deactivated doctors and executes clean JPQL join fetches. */
     @Test
     void publicDoctorQueryFiltersInactiveAccountsWithStrictJpqlCompliance() {
         DoctorRepository repository = injectEntityManager(new DoctorRepository());
@@ -62,6 +78,7 @@ class DoctorRepositoryIntegrationTest extends JpaRepositoryIntegrationTestSuppor
         assertNotNull(publicDoctors.get(0).getSpecialty().getName());
     }
 
+    /** Verifies findAllActiveBySpecialtyId() returns only active doctors belonging to the requested specialty. */
     @Test
     void publicSpecialtyFilterReturnsOnlyActiveDoctorsInTheSelectedSpecialty() {
         DoctorRepository repository = injectEntityManager(new DoctorRepository());
@@ -81,6 +98,7 @@ class DoctorRepositoryIntegrationTest extends JpaRepositoryIntegrationTestSuppor
         assertEquals(selected.getSpecialty().getId(), filtered.get(0).getSpecialty().getId());
     }
 
+    /** Verifies inverse @OneToMany collections on Doctor hydrate persisted slots and appointments after clear(). */
     @Test
     void inverseDoctorCollectionsLoadPersistedAppointmentsAndAvailabilitySlots() {
         Doctor doctor = persistDoctorGraph();
@@ -109,6 +127,7 @@ class DoctorRepositoryIntegrationTest extends JpaRepositoryIntegrationTestSuppor
         assertEquals(appointment.getCode(), reloaded.getAppointments().get(0).getCode());
     }
 
+    /** Verifies findByUserIdWithDetails() hydrates user/specialty and countActiveDoctors() ignores inactive doctors. */
     @Test
     void findsDoctorWithUserAndSpecialtyByUserIdAndCountsActiveDoctors() {
         DoctorRepository repository = injectEntityManager(new DoctorRepository());

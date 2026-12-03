@@ -1,6 +1,21 @@
 package tn.clinic.domain;
 
-/** Authenticated doctor's private profile view, free of password hashes. */
+/**
+ * ============================================================
+ * MISSION
+ * ============================================================
+ * Staff-facing doctor profile projection containing doctor/user identifiers,
+ * sign-in email, specialty, consultation duration, and account active flag,
+ * intentionally free of stored password hashes.
+ *
+ * Collaborators:
+ * - Produced by: DoctorService.findOwnProfile, DoctorService.findAllDoctorsForReception
+ * - Consumed by: DoctorOwnProfileServlet (doctor/profile.jsp),
+ *                DoctorDashboardServlet (doctor/dashboard.jsp),
+ *                ReceptionDoctorsServlet (reception/doctors.jsp, ReceptionDoctorOverview),
+ *                ReceptionAppointmentsServlet (reception/appointments.jsp),
+ *                UserAdminServlet (reception/users.jsp)
+ */
 public record DoctorProfileSummary(
         Long doctorId,
         Long userId,

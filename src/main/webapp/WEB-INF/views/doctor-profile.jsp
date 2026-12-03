@@ -1,6 +1,7 @@
 <%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%@ taglib prefix="c" uri="jakarta.tags.core" %>
 <%@ taglib prefix="fn" uri="jakarta.tags.functions" %>
+<%-- === MISSION: Public doctor profile displaying bio, 14-day tabs & Morning/Afternoon bookable slot chips | Rendered by: DoctorProfileServlet | Uses: layout/header.jspf, layout/footer.jspf, /book === --%>
 <c:set var="activeNav" value="doctors" />
 <!DOCTYPE html>
 <html lang="en">
@@ -35,13 +36,16 @@
         <a class="btn btn-secondary" href="${pageContext.request.contextPath}/doctors">Back to Doctors</a>
     </div>
 
+    <%-- Public clinical summary card --%>
     <section class="card" style="margin-top:16px;">
         <p class="page-subtitle" style="margin:0;"><c:out value="${doctorDescription}" /></p>
     </section>
 
+    <%-- Date selector and Morning/Afternoon consultation slot board --%>
     <section class="card">
         <div class="card-header">
             <h2>Select a Date</h2>
+            <%-- GET jump-to-date selector preserving doctor id --%>
             <form class="form-inline" method="get" action="${pageContext.request.contextPath}/doctor-profile">
                 <input type="hidden" name="id" value="${doctor.id}">
                 <div class="field" style="min-width:165px;">
@@ -52,6 +56,7 @@
             </form>
         </div>
 
+        <%-- Quick horizontal date strip for upcoming clinic days --%>
         <div class="day-tabs" role="navigation" aria-label="Upcoming dates">
             <c:forEach var="tab" items="${dayTabs}">
                 <a class="day-tab ${tab.selected ? 'is-active' : ''}"
@@ -70,8 +75,10 @@
             </span>
         </div>
 
+        <%-- Render Morning and Afternoon slot sections when availability windows exist for the date --%>
         <c:choose>
             <c:when test="${not empty slotBoard}">
+                <%-- Pre-scan slots to hide empty Morning or Afternoon headings --%>
                 <c:set var="hasMorning" value="false" />
                 <c:set var="hasAfternoon" value="false" />
                 <c:forEach var="s" items="${slotBoard}">
@@ -79,12 +86,14 @@
                     <c:if test="${fn:substring(s.startTime, 11, 13) ge '12'}"><c:set var="hasAfternoon" value="true" /></c:if>
                 </c:forEach>
 
+                <%-- Morning slots (before 12:00 Africa/Tunis) --%>
                 <c:if test="${hasMorning}">
                     <div class="slot-section">
                         <div class="slot-section-title"><span>Morning</span></div>
                         <div class="slot-board">
                             <c:forEach var="slot" items="${slotBoard}">
                                 <c:if test="${fn:substring(slot.startTime, 11, 13) lt '12'}">
+                                    <%-- Available slots link directly to /book; booked/past slots render disabled --%>
                                     <c:choose>
                                         <c:when test="${slot.available}">
                                             <a class="slot-chip"
@@ -106,12 +115,14 @@
                     </div>
                 </c:if>
 
+                <%-- Afternoon slots (12:00 onwards Africa/Tunis) --%>
                 <c:if test="${hasAfternoon}">
                     <div class="slot-section">
                         <div class="slot-section-title"><span>Afternoon</span></div>
                         <div class="slot-board">
                             <c:forEach var="slot" items="${slotBoard}">
                                 <c:if test="${fn:substring(slot.startTime, 11, 13) ge '12'}">
+                                    <%-- Available slots link directly to /book; booked/past slots render disabled --%>
                                     <c:choose>
                                         <c:when test="${slot.available}">
                                             <a class="slot-chip"

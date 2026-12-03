@@ -1,3 +1,18 @@
+/**
+ * ============================================================
+ * MISSION
+ * ============================================================
+ *
+ * Shared application stylesheet linked by every public, Doctor Portal,
+ * Reception Portal, and error JSP view under /WEB-INF/views/.
+ * Integrates layout tokens and components across:
+ *   - layout/header.jspf & layout/footer.jspf (sticky top nav, modal dialog, footer)
+ *   - layout/doctor-sidebar.jspf & layout/reception-sidebar.jspf (.portal-shell workspace)
+ *   - Public booking flows (home.jsp, doctors.jsp, slots.jsp, book.jsp, book-done.jsp)
+ *   - Staff operations & print views (schedule timeline, 5-step booking bar, receipts)
+ */
+
+/* === Design Tokens & Root CSS Variables === */
 :root {
     --bg: #f4f7fb;
     --surface: #ffffff;
@@ -34,6 +49,7 @@
     --shadow-lg: 0 14px 36px rgba(15, 29, 50, 0.12);
 }
 
+/* === Base Reset & Typography === */
 *,
 *::before,
 *::after {
@@ -71,7 +87,7 @@ a:hover {
     outline-offset: 2px;
 }
 
-/* Header & Navigation */
+/* === Header & Navigation (layout/header.jspf) === */
 .site-header {
     position: sticky;
     top: 0;
@@ -202,7 +218,7 @@ a:hover {
     cursor: pointer;
 }
 
-/* Containers */
+/* === Page Containers === */
 .page-container {
     width: 100%;
     max-width: 1220px;
@@ -219,7 +235,7 @@ a:hover {
     max-width: 520px;
 }
 
-/* Portal Workspace Layout */
+/* === Portal Workspace & Sidebar (doctor-sidebar.jspf / reception-sidebar.jspf) === */
 .portal-shell {
     width: 100%;
     max-width: 1280px;
@@ -341,7 +357,7 @@ a:hover {
     gap: 20px;
 }
 
-/* Breadcrumbs & Headings */
+/* === Breadcrumbs & Headings === */
 .breadcrumb {
     font-size: 0.84rem;
     color: var(--muted);
@@ -393,7 +409,7 @@ h3 {
     color: var(--text);
 }
 
-/* Hero Section */
+/* === Hero Section (home.jsp) === */
 .hero-section {
     background: linear-gradient(135deg, #ffffff 0%, #edf4fd 65%, #e5f5f3 100%);
     border: 1px solid var(--border);
@@ -465,7 +481,7 @@ h3 {
     margin-top: 0;
 }
 
-/* Search Banner Card */
+/* === Search Banner & How-It-Works Card (home.jsp) === */
 .how-it-works-card {
     margin: 22px 0 18px;
 }
@@ -515,7 +531,7 @@ h3 {
     margin: 0;
 }
 
-/* Cards & Grids */
+/* === Cards, Stats & Stepper Grids === */
 .card {
     background: var(--surface);
     border: 1px solid var(--border);
@@ -695,7 +711,7 @@ h3 {
     font-weight: 700;
 }
 
-/* Specialty & Doctor Cards */
+/* === Specialty & Doctor Cards === */
 .specialty-card,
 .doctor-card {
     display: flex;
@@ -760,7 +776,7 @@ h3 {
     font-size: 0.88rem;
 }
 
-/* Two-Column Booking Split */
+/* === Two-Column Booking Split === */
 .split-layout {
     display: grid;
     grid-template-columns: minmax(0, 1.35fr) minmax(280px, 0.85fr);
@@ -773,7 +789,7 @@ h3 {
     top: 82px;
 }
 
-/* Horizontal Day Tabs */
+/* === Horizontal Day Tabs === */
 .day-tabs {
     display: flex;
     flex-wrap: nowrap;
@@ -821,7 +837,7 @@ h3 {
     line-height: 1.2;
 }
 
-/* Morning / Afternoon Slot Chips */
+/* === Morning / Afternoon Slot Chips === */
 .slot-section {
     margin-top: 16px;
 }
@@ -901,7 +917,7 @@ h3 {
     color: var(--muted);
 }
 
-/* Chronological Timeline */
+/* === Chronological Schedule Timeline === */
 .timeline {
     display: flex;
     flex-direction: column;
@@ -943,7 +959,7 @@ h3 {
     color: var(--text);
 }
 
-/* Reception 5-Step Progress Bar */
+/* === Reception 5-Step Progress Bar (reception/book.jsp) === */
 .stepper {
     display: grid;
     grid-template-columns: repeat(5, minmax(0, 1fr));
@@ -975,7 +991,7 @@ h3 {
     color: var(--primary-dark);
 }
 
-/* Filter Tabs */
+/* === Filter Tabs === */
 .tab-strip {
     display: flex;
     flex-wrap: wrap;
@@ -1008,7 +1024,7 @@ h3 {
     color: #ffffff;
 }
 
-/* Buttons */
+/* === Buttons === */
 .btn {
     display: inline-flex;
     align-items: center;
@@ -1070,7 +1086,7 @@ h3 {
     width: 100%;
 }
 
-/* Forms */
+/* === Forms & Validation Messages === */
 .form-grid {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
@@ -1159,7 +1175,7 @@ select {
     height: 16px;
 }
 
-/* Alerts & Badges */
+/* === Alerts & Status Badges === */
 .alert {
     padding: 12px 16px;
     border-radius: var(--radius-sm);
@@ -1232,7 +1248,7 @@ select {
     color: var(--neutral-text);
 }
 
-/* Tables */
+/* === Data Tables & Empty States === */
 .table-wrap {
     width: 100%;
     overflow-x: auto;
@@ -1277,6 +1293,7 @@ tbody tr:hover {
     margin: 0;
 }
 
+/* === Empty States === */
 .empty-state {
     padding: 24px 20px;
     text-align: center;
@@ -1294,7 +1311,7 @@ tbody tr:hover {
     margin-bottom: 0;
 }
 
-/* Detail Lists & Receipt */
+/* === Detail Lists, Receipt Code Box & Dev Demo Box === */
 .detail-list {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
@@ -1347,6 +1364,7 @@ tbody tr:hover {
     word-break: break-all;
 }
 
+/* === Development Demo Credentials Box (login.jsp) === */
 .demo-box {
     margin-top: 18px;
     padding: 16px;
@@ -1379,7 +1397,7 @@ tbody tr:hover {
     display: none !important;
 }
 
-/* Modal Dialog */
+/* === Confirmation Modal Dialog (layout/footer.jspf) === */
 .modal-backdrop {
     position: fixed;
     inset: 0;
@@ -1412,7 +1430,7 @@ tbody tr:hover {
     font-size: 0.94rem;
 }
 
-/* Footer */
+/* === Footer (layout/footer.jspf) === */
 .site-footer {
     margin-top: 40px;
     border-top: 1px solid var(--border);
@@ -1438,7 +1456,7 @@ tbody tr:hover {
     gap: 16px;
 }
 
-/* Responsive Breakpoints */
+/* === Responsive Breakpoints === */
 @media (max-width: 980px) {
     .hero-section {
         grid-template-columns: 1fr;
@@ -1555,6 +1573,7 @@ tbody tr:hover {
     }
 }
 
+/* === Print Receipt & Schedule Styles === */
 @media print {
 
     .site-header,

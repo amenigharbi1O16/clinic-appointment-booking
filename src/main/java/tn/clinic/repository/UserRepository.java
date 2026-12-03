@@ -14,49 +14,56 @@ import java.util.List;
  * MISSION
  * ============================================================
  *
- * UserRepository gère uniquement l'accès aux User.
+ * Encapsulates all JPA/JPQL persistence and locking operations for staff {@link User} accounts.
+ * Isolates {@link EntityManager} access from authentication, booking attribution, and user
+ * administration services.
  *
- * Le login passe par :
+ * Lifecycle:
+ *   {@code @ApplicationScoped} CDI bean participating in the caller's JTA transaction via
+ *   {@code @PersistenceContext(unitName = "clinicPU")}.
  *
- * LoginServlet
- *      |
- *      v
- * AuthService
- *      |
- *      v
- * UserRepository
- *      |
- *      v
- * EntityManager
- *      |
- *      v
- * users
+ * Collaborators:
+ *   - Services: {@link tn.clinic.service.AuthService}, {@link tn.clinic.service.UserService},
+ *     {@link tn.clinic.service.AppointmentService}, {@link tn.clinic.service.DataSeeder}
+ *   - Models: {@link User}, {@link Role}
  */
 @ApplicationScoped
 public class UserRepository {
 
-    /**
-     * EntityManager fourni par Jakarta EE.
-     */
+    /** Container-managed JPA EntityManager scoped to the caller's JTA transaction. */
     @PersistenceContext(unitName = "clinicPU")
     private EntityManager entityManager;
 
     /**
-     * Enregistre un nouvel utilisateur.
+     * Persists a new staff {@link User} entity within the caller's JTA transaction.
      *
-     * @param user utilisateur à enregistrer
+     * @param user staff account entity to persist
      */
     public void save(User user) {
+        // Persist new staff user account into the current persistence context
         entityManager.persist(user);
     }
 
-    /** Returns a managed staff account by ID, or null when it does not exist. */
+    /**
+     * Loads a managed staff account by primary key, returning {@code null} if {@code userId}
+     * is {@code null} or missing.
+     *
+     * @param userId primary key of the staff account
+     * @return managed {@link User}, or {@code null}
+     */
     public User findById(Long userId) {
+        // Guard against null PK and look up the managed User entity
         return userId == null ? null : entityManager.find(User.class, userId);
     }
 
-    /** Returns staff accounts in display order for the reception account-management page. */
+    /**
+     * Returns all staff accounts ordered by {@code role} and {@code fullName} for Reception
+     * staff management pages.
+     *
+     * @return sorted list of all {@link User} entities
+     */
     public List<User> findAll() {
+        // Query all staff users grouped by role and sorted alphabetically by full name
         return entityManager.createQuery(
                         "SELECT u FROM User u ORDER BY u.role, u.fullName",
                         User.class
@@ -64,8 +71,15 @@ public class UserRepository {
                 .getResultList();
     }
 
-    /** Locks active reception accounts in stable ID order while enforcing the last-account rule. */
+    /**
+     * Loads and pessimistically locks ({@link LockModeType#PESSIMISTIC_WRITE}) all active
+     * {@link Role#RECEPTION} accounts in ascending primary-key order so concurrent deactivation
+     * requests cannot violate the invariant that at least one active receptionist must remain.
+     *
+     * @return locked list of active reception {@link User} rows ordered by ID
+     */
     public List<User> findActiveReceptionistsForUpdate() {
+        // Acquire PESSIMISTIC_WRITE locks in deterministic ID order on active reception rows
         return entityManager.createQuery(
                         """
                         SELECT u FROM User u
@@ -80,13 +94,13 @@ public class UserRepository {
     }
 
     /**
-     * Finds a staff account by its unique email address.
+     * Finds a staff account by its unique normalized email address.
      *
-     * @param email sign-in address
-     * @return User trouvé ou null
+     * @param email normalized sign-in email address
+     * @return matching {@link User}, or {@code null} when absent
      */
     public User findByEmail(String email) {
-
+        // Execute parameterized JPQL lookup bounded to one result by unique email
         List<User> results =
                 entityManager
                         .createQuery(
@@ -100,6 +114,7 @@ public class UserRepository {
                         .setMaxResults(1)
                         .getResultList();
 
+        // Return the matched staff user or null when no account uses this email
         return results.isEmpty()
                 ? null
                 : results.get(0);

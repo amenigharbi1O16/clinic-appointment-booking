@@ -1,6 +1,7 @@
 <%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%@ taglib prefix="c" uri="jakarta.tags.core" %>
 <%@ taglib prefix="fn" uri="jakarta.tags.functions" %>
+<%-- === MISSION: Clinic-wide Reception appointments console with multi-criteria search & past-visit reschedule suppression | Rendered by: ReceptionAppointmentsServlet (/reception/appointments) | Uses: layout/header.jspf, layout/reception-sidebar.jspf, layout/footer.jspf, /reception/appointment, /reception/reschedule === --%>
 <c:set var="activeNav" value="reception-appointments" />
 <!DOCTYPE html>
 <html lang="en">
@@ -24,6 +25,7 @@
             <a class="btn btn-primary" href="${pageContext.request.contextPath}/reception/book">Book for Patient</a>
         </div>
 
+        <%-- Flash success message or filter error banner --%>
         <c:if test="${not empty message}">
             <div class="alert alert-success" role="status"><c:out value="${message}" /></div>
         </c:if>
@@ -31,12 +33,14 @@
             <div class="alert alert-error" role="alert"><c:out value="${error}" /></div>
         </c:if>
 
+        <%-- Multi-field GET search/filter bar (doctor, date, time-of-day, status, patient query, conflicts-only) --%>
         <section class="card">
             <form class="form-grid" method="get" action="${pageContext.request.contextPath}/reception/appointments">
                 <div class="field">
                     <label for="recApptDoctor">Doctor</label>
                     <select id="recApptDoctor" name="doctorId">
                         <option value="">All Doctors</option>
+                        <%-- Populate all clinic doctors for cross-doctor filtering --%>
                         <c:forEach var="doc" items="${doctors}">
                             <option value="${doc.doctorId}" ${selectedDoctorId == doc.doctorId ? 'selected' : ''}>
                                 <c:out value="${doc.fullName}" /> &mdash; <c:out value="${doc.specialty}" />
@@ -84,11 +88,13 @@
             </form>
         </section>
 
+        <%-- Clinic-wide matching appointments table --%>
         <section class="card">
             <div class="card-header">
                 <h2>Matching Appointments</h2>
                 <span class="badge badge-neutral"><c:out value="${fn:length(appointments)}" /> appointment(s)</span>
             </div>
+            <%-- Render matching rows or empty-filter message --%>
             <c:choose>
                 <c:when test="${not empty appointments}">
                     <div class="table-wrap">
@@ -104,6 +110,7 @@
                             </tr>
                             </thead>
                             <tbody>
+                            <%-- Iterate over filtered appointments across the clinic --%>
                             <c:forEach var="entry" items="${appointments}">
                                 <tr>
                                     <td>
@@ -120,6 +127,7 @@
                                         <c:if test="${empty entry.patientPhone and empty entry.patientEmail}"><span class="field-hint">Not provided</span></c:if>
                                     </td>
                                     <td>
+                                        <%-- Map appointment lifecycle status to semantic badge color --%>
                                         <c:set var="recBadge" value="badge-neutral" />
                                         <c:if test="${entry.status eq 'BOOKED'}"><c:set var="recBadge" value="badge-success" /></c:if>
                                         <c:if test="${entry.status eq 'RECEPTION_ACTION_REQUIRED'}"><c:set var="recBadge" value="badge-warning" /></c:if>
@@ -131,7 +139,8 @@
                                         <div class="table-actions">
                                             <a class="btn btn-secondary btn-sm"
                                                href="${pageContext.request.contextPath}/reception/appointment?id=${entry.appointmentId}">View Details</a>
-                                            <c:if test="${entry.status eq 'BOOKED' or entry.status eq 'RECEPTION_ACTION_REQUIRED'}">
+                                            <%-- Suppress Reschedule button on past, CANCELLED, or already RESCHEDULED rows via server-computed map --%>
+                                            <c:if test="${reschedulableById[entry.appointmentId]}">
                                                 <a class="btn btn-primary btn-sm"
                                                    href="${pageContext.request.contextPath}/reception/reschedule?id=${entry.appointmentId}">Reschedule</a>
                                             </c:if>

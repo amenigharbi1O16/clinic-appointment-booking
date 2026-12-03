@@ -4,4 +4,20 @@
        xsi:schemaLocation="https://jakarta.ee/xml/ns/jakartaee https://jakarta.ee/xml/ns/jakartaee/beans_4_1.xsd"
        version="4.1"
        bean-discovery-mode="all">
+    <!--
+        ============================================================
+        MISSION
+        ============================================================
+        Activates Jakarta CDI 4.1 bean discovery across the WAR with
+        bean-discovery-mode="all" so repositories, domain services,
+        security helpers, REST resources, filters, and Servlets can
+        participate in @Inject, @ApplicationScoped, and @Transactional
+        without requiring explicit defining annotations on every bean.
+
+        Collaborates with:
+          - tn.clinic.service.* & tn.clinic.repository.* (CDI + JTA)
+          - tn.clinic.web.servlet.* & tn.clinic.web.filter.* (@Inject)
+          - tn.clinic.rest.* (Jakarta REST CDI injection)
+        ============================================================
+    -->
 </beans>

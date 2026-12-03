@@ -12,9 +12,21 @@ import tn.clinic.service.exception.ResourceNotFoundException;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-/** Verifies controlled error status/message mapping and EJB wrapper unwrapping for web callers. */
+/**
+ * ============================================================
+ * MISSION
+ * ============================================================
+ * Unit tests verifying controlled HTTP status code mapping, EJBException unwrapping,
+ * rollback metadata on {@link BusinessException}, and safe masking of unexpected exceptions.
+ *
+ * Verifies:
+ *   - {@link tn.clinic.web.util.WebErrors}
+ *   - {@link tn.clinic.service.exception.BusinessException} hierarchy
+ * ============================================================
+ */
 class WebErrorsTest {
 
+    /** Ensures BusinessException carries @ApplicationException(rollback = true) across EJB boundaries. */
     @Test
     void businessExceptionDeclaresApplicationRollbackSemantics() {
         ApplicationException annotation = BusinessException.class.getAnnotation(ApplicationException.class);
@@ -22,6 +34,7 @@ class WebErrorsTest {
         assertTrue(annotation.rollback());
     }
 
+    /** Verifies EJBException wrappers are unwrapped to extract the underlying 404 status and message. */
     @Test
     void unwrapsEjbWrappedBusinessExceptionsToExpectedStatusAndMessage() {
         EJBException wrapped = new EJBException(new ResourceNotFoundException("Doctor"));
@@ -30,11 +43,14 @@ class WebErrorsTest {
         assertEquals("Doctor was not found.", WebErrors.message(wrapped));
     }
 
+    /** Verifies 403/409/400 business mappings and generic 500 masking for unexpected internal errors. */
     @Test
     void mapsSecurityConflictValidationAndUnexpectedErrorsSafely() {
+        // Assert deterministic HTTP status codes for business exceptions.
         assertEquals(HttpServletResponse.SC_FORBIDDEN, WebErrors.status(new ForbiddenOperationException()));
         assertEquals(HttpServletResponse.SC_CONFLICT, WebErrors.status(new OverlapException()));
         assertEquals(HttpServletResponse.SC_BAD_REQUEST, WebErrors.status(new InvalidTimeRangeException("Bad time")));
+        // Assert unexpected runtime errors map to 500 with internal detail stripped from public message.
         assertEquals(HttpServletResponse.SC_INTERNAL_SERVER_ERROR,
                 WebErrors.status(new IllegalStateException("Internal SQL detail")));
         assertEquals("The request could not be completed. Please try again.",

@@ -10,11 +10,23 @@ import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
-/** Required real-query H2 integration test for appointment overlap semantics. */
+/**
+ * ============================================================
+ * MISSION
+ * ============================================================
+ * Real-query H2 JPA integration test verifying {@link AppointmentRepository#countOverlapping}
+ * half-open boundary semantics and strict {@link AppointmentStatus#BOOKED} filtering.
+ *
+ * Verifies:
+ *   - {@link tn.clinic.repository.AppointmentRepository#countOverlapping}
+ * ============================================================
+ */
 class OverlapQueryTest extends JpaRepositoryIntegrationTestSupport {
 
+    /** Ensures only BOOKED appointments block overlaps while adjacent/follow-up/rescheduled/cancelled rows are ignored. */
     @Test
     void countsOnlyBookedOverlapsUsingHalfOpenBoundaries() {
+        // Arrange: persist one appointment of each lifecycle status in adjacent intervals.
         AppointmentRepository repository = injectEntityManager(new AppointmentRepository());
         Doctor doctor = persistDoctorGraph();
 
@@ -32,6 +44,7 @@ class OverlapQueryTest extends JpaRepositoryIntegrationTestSupport {
                 AppointmentStatus.CANCELLED, false));
         entityManager.flush();
 
+        // Assert: partial overlap with BOOKED counts 1; adjacent bounds and non-BOOKED statuses count 0.
         assertEquals(1, repository.countOverlapping(doctor.getId(), time(9, 30), time(10, 30)),
                 "Active BOOKED intervals block overlapping bookings");
         assertEquals(0, repository.countOverlapping(doctor.getId(), time(10, 0), time(11, 30)),
@@ -40,6 +53,7 @@ class OverlapQueryTest extends JpaRepositoryIntegrationTestSupport {
                 "An interval ending at the appointment start is adjacent, not overlapping");
     }
 
+    /** Fixture builder creating an Appointment entity with specified interval, status, and follow-up flag. */
     private Appointment appointment(
             Doctor doctor,
             String code,
@@ -58,6 +72,7 @@ class OverlapQueryTest extends JpaRepositoryIntegrationTestSupport {
         return appointment;
     }
 
+    /** Helper constructing a LocalDateTime on fixed date 2030-04-03. */
     private LocalDateTime time(int hour, int minute) {
         return LocalDateTime.of(2030, 4, 3, hour, minute);
     }

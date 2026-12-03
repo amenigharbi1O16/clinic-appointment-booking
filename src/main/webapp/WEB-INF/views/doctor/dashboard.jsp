@@ -1,6 +1,7 @@
 <%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%@ taglib prefix="c" uri="jakarta.tags.core" %>
 <%@ taglib prefix="fn" uri="jakarta.tags.functions" %>
+<%-- === MISSION: Doctor Portal overview showing KPI summary cards, conflict alerts & today's chronological timeline | Rendered by: DoctorDashboardServlet (/doctor/dashboard) | Uses: layout/header.jspf, layout/doctor-sidebar.jspf, layout/footer.jspf === --%>
 <c:set var="activeNav" value="doctor-dashboard" />
 <!DOCTYPE html>
 <html lang="en">
@@ -23,6 +24,7 @@
                 <div>
                     <div class="breadcrumb">Doctor Portal / Overview</div>
                     <h1><c:out value="${greeting}" />, <c:out value="${not empty profile ? profile.fullName : sessionScope.fullName}" /></h1>
+                    <%-- Render specialty, slot duration, and timezone metadata badges when doctor profile loaded --%>
                     <c:if test="${not empty profile}">
                         <div class="table-actions" style="margin-top:6px;">
                             <span class="badge badge-info"><c:out value="${profile.specialty}" /></span>
@@ -38,9 +40,11 @@
             </div>
         </div>
 
+        <%-- Show service/loading error if dashboard stats failed to load --%>
         <c:if test="${not empty error}">
             <div class="alert alert-error" role="alert"><c:out value="${error}" /></div>
         </c:if>
+        <%-- Conflict alert when availability edits pushed existing BOOKED visits to RECEPTION_ACTION_REQUIRED --%>
         <c:if test="${not empty stats and stats.conflictAppointmentsCount > 0}">
             <div class="alert alert-warning" role="status">
                 <strong><c:out value="${stats.conflictAppointmentsCount}" /> appointment(s) marked RECEPTION_ACTION_REQUIRED:</strong>
@@ -49,6 +53,7 @@
             </div>
         </c:if>
 
+        <%-- KPI summary cards: today's visits, next patient, open slots today, upcoming booked count --%>
         <section class="stats-grid" aria-label="Today at a glance">
             <div class="stat-card">
                 <div class="stat-top">
@@ -69,6 +74,7 @@
                     </span>
                 </div>
                 <div class="stat-value">
+                    <%-- Show next booked start clock or "None" when queue is empty --%>
                     <c:choose>
                         <c:when test="${not empty stats.nextAppointment}">
                             <c:out value="${fn:substring(stats.nextAppointment.startTime, 11, 16)}" />
@@ -77,6 +83,7 @@
                     </c:choose>
                 </div>
                 <div class="stat-meta">
+                    <%-- Show next patient name and date or empty-queue notice --%>
                     <c:choose>
                         <c:when test="${not empty stats.nextAppointment}">
                             <c:out value="${stats.nextAppointment.patientName}" /> &middot;
@@ -110,6 +117,7 @@
             </div>
         </section>
 
+        <%-- Chronological daily timeline combining BOOKED visits, AVAILABLE slots, and BREAK gaps --%>
         <section class="card">
             <div class="card-header">
                 <div>
@@ -119,11 +127,14 @@
                 <a class="btn btn-secondary btn-sm" href="${pageContext.request.contextPath}/doctor/schedule?date=${todayDate}">Open Full Calendar</a>
             </div>
 
+            <%-- Render timeline entries when declared availability or appointments exist today --%>
             <c:choose>
                 <c:when test="${not empty timeline}">
                     <div class="timeline">
+                        <%-- Iterate over chronological timeline segments (BOOKED, AVAILABLE, BREAK) --%>
                         <c:forEach var="item" items="${timeline}">
                             <c:choose>
+                                <%-- Booked patient visit row with link to read-only detail view --%>
                                 <c:when test="${item.kind eq 'BOOKED'}">
                                     <div class="timeline-item timeline-item--booked">
                                         <div class="timeline-time">
@@ -145,6 +156,7 @@
                                         </div>
                                     </div>
                                 </c:when>
+                                <%-- Open bookable slot inside active availability --%>
                                 <c:when test="${item.kind eq 'AVAILABLE'}">
                                     <div class="timeline-item timeline-item--available">
                                         <div class="timeline-time">
@@ -158,6 +170,7 @@
                                         <span class="badge badge-teal">Available</span>
                                     </div>
                                 </c:when>
+                                <%-- Unbookable gap or break between availability periods --%>
                                 <c:otherwise>
                                     <div class="timeline-item timeline-item--break">
                                         <div class="timeline-time">

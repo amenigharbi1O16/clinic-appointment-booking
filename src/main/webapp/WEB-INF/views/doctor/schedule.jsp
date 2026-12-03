@@ -1,6 +1,8 @@
 <%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%@ taglib prefix="c" uri="jakarta.tags.core" %>
 <%@ taglib prefix="fn" uri="jakarta.tags.functions" %>
+<%-- === MISSION: Shared daily printable schedule & chronological timeline for Doctor own-account and Reception per-doctor inspection | Rendered by: ScheduleServlet (/doctor/schedule, /reception/schedule) | Uses: layout/header.jspf, doctor-sidebar.jspf, reception-sidebar.jspf, layout/footer.jspf, app.js ([data-print-receipt]) === --%>
+<%-- Resolve portal-specific active navigation, query endpoint, and appointment-detail link --%>
 <c:set var="activeNav" value="${sessionScope.role eq 'RECEPTION' ? 'reception-schedule' : 'doctor-schedule'}" />
 <c:set var="scheduleAction" value="${sessionScope.role eq 'RECEPTION' ? '/reception/schedule' : '/doctor/schedule'}" />
 <c:set var="detailPath" value="${sessionScope.role eq 'RECEPTION' ? '/reception/appointment' : '/doctor/appointment'}" />
@@ -15,6 +17,7 @@
 <body>
 <%@ include file="/WEB-INF/views/layout/header.jspf" %>
 <div class="portal-shell">
+    <%-- Render role-isolated sidebar matching Reception vs Doctor portal context --%>
     <c:choose>
         <c:when test="${sessionScope.role eq 'RECEPTION'}">
             <%@ include file="/WEB-INF/views/layout/reception-sidebar.jspf" %>
@@ -27,6 +30,7 @@
         <div class="page-header">
             <div>
                 <div class="breadcrumb">
+                    <%-- Adapt breadcrumb label to Reception vs Doctor workspace --%>
                     <c:choose>
                         <c:when test="${sessionScope.role eq 'RECEPTION'}">Reception Portal / Schedules</c:when>
                         <c:otherwise>Doctor Portal / My Schedule</c:otherwise>
@@ -35,6 +39,7 @@
                 <h1>Daily Schedule</h1>
                 <p class="page-subtitle">Review appointments, open consultation slots, and scheduled breaks for <c:out value="${date}" />.</p>
             </div>
+            <%-- Day navigation shortcuts and print schedule trigger (hidden on print) --%>
             <div class="table-actions no-print">
                 <a class="btn btn-secondary btn-sm"
                    href="${pageContext.request.contextPath}${scheduleAction}?date=${prevDate}<c:if test='${sessionScope.role eq \"RECEPTION\" and not empty doctorId}'>&amp;doctorId=${doctorId}</c:if>">Previous Day</a>
@@ -46,14 +51,18 @@
             </div>
         </div>
 
+        <%-- Show schedule loading or parameter validation error --%>
         <c:if test="${not empty error}">
             <div class="alert alert-error" role="alert"><c:out value="${error}" /></div>
         </c:if>
 
+        <%-- Date and (for Reception) doctor selection card (excluded from print output) --%>
         <section class="card no-print">
             <div class="card-header">
                 <h2>Choose Day<c:if test="${sessionScope.role eq 'RECEPTION'}"> &amp; Doctor</c:if></h2>
+                <%-- GET form loading the daily schedule board for the chosen date/doctor --%>
                 <form class="form-inline" method="get" action="${pageContext.request.contextPath}${scheduleAction}">
+                    <%-- Doctor dropdown rendered only for Reception; Doctors view own schedule only --%>
                     <c:if test="${sessionScope.role eq 'RECEPTION'}">
                         <div class="field">
                             <label for="schedDoctorId">Doctor</label>
@@ -75,6 +84,7 @@
                 </form>
             </div>
 
+            <%-- Quick horizontal date tabs preserving selected doctorId in Reception mode --%>
             <div class="day-tabs" role="navigation" aria-label="Upcoming dates">
                 <c:forEach var="tab" items="${dayTabs}">
                     <a class="day-tab ${tab.selected ? 'is-active' : ''}"
@@ -87,12 +97,14 @@
             </div>
         </section>
 
+        <%-- Declared availability periods summary card --%>
         <section class="card">
             <div class="card-header">
                 <h2>Declared Availability Windows</h2>
                 <a class="btn btn-secondary btn-sm no-print"
                    href="${pageContext.request.contextPath}${sessionScope.role eq 'RECEPTION' ? '/reception/availability' : '/doctor/availability'}?date=${date}<c:if test='${sessionScope.role eq \"RECEPTION\" and not empty doctorId}'>&amp;doctorId=${doctorId}</c:if>">Edit Availability</a>
             </div>
+            <%-- List active availability time badges or empty-window text --%>
             <c:choose>
                 <c:when test="${not empty periods}">
                     <div class="table-actions">
@@ -109,11 +121,13 @@
             </c:choose>
         </section>
 
+        <%-- Chronological timeline merging BOOKED consultations, AVAILABLE slots, and BREAK gaps --%>
         <section class="card">
             <div class="card-header">
                 <h2>Timeline for <c:out value="${date}" /></h2>
                 <span class="badge badge-neutral"><c:out value="${fn:length(entries)}" /> appointment(s) &middot; <c:out value="${fn:length(openSlots)}" /> open</span>
             </div>
+            <%-- Prompt Reception to pick a doctor before rendering chronological timeline --%>
             <c:choose>
                 <c:when test="${sessionScope.role eq 'RECEPTION' and empty doctorId}">
                     <div class="empty-state">
@@ -122,8 +136,10 @@
                 </c:when>
                 <c:when test="${not empty timeline}">
                     <div class="timeline">
+                        <%-- Iterate over timeline segments (BOOKED, AVAILABLE, BREAK) --%>
                         <c:forEach var="item" items="${timeline}">
                             <c:choose>
+                                <%-- Booked consultation item with link to role-specific detail route --%>
                                 <c:when test="${item.kind eq 'BOOKED'}">
                                     <div class="timeline-item timeline-item--booked">
                                         <div class="timeline-time">
@@ -145,6 +161,7 @@
                                         </div>
                                     </div>
                                 </c:when>
+                                <%-- Open bookable slot item --%>
                                 <c:when test="${item.kind eq 'AVAILABLE'}">
                                     <div class="timeline-item timeline-item--available">
                                         <div class="timeline-time">
@@ -158,6 +175,7 @@
                                         <span class="badge badge-teal">Available</span>
                                     </div>
                                 </c:when>
+                                <%-- Break / gap interval item --%>
                                 <c:otherwise>
                                     <div class="timeline-item timeline-item--break">
                                         <div class="timeline-time">
@@ -183,6 +201,7 @@
             </c:choose>
         </section>
 
+        <%-- Tabular daily booked-appointments list with contact info and follow-up indicator --%>
         <section class="card">
             <div class="card-header">
                 <h2>Booked Appointments List</h2>
@@ -202,6 +221,7 @@
                             </tr>
                             </thead>
                             <tbody>
+                            <%-- Iterate over daily appointment records --%>
                             <c:forEach var="entry" items="${entries}">
                                 <tr>
                                     <td><strong><c:out value="${fn:substring(entry.startTime, 11, 16)}" /> &ndash; <c:out value="${fn:substring(entry.endTime, 11, 16)}" /></strong></td>
@@ -213,6 +233,7 @@
                                     </td>
                                     <td>
                                         <span class="badge ${entry.status eq 'BOOKED' ? 'badge-success' : 'badge-danger'}"><c:out value="${entry.status}" /></span>
+                                        <%-- Flag appointments needing Reception follow-up due to availability changes --%>
                                         <c:if test="${entry.receptionActionRequired}">
                                             <span class="badge badge-warning">Follow-up</span>
                                         </c:if>

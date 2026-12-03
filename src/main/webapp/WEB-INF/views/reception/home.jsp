@@ -1,6 +1,7 @@
 <%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%@ taglib prefix="c" uri="jakarta.tags.core" %>
 <%@ taglib prefix="fn" uri="jakarta.tags.functions" %>
+<%-- === MISSION: Reception Portal operations dashboard displaying clinic KPIs, availability conflict follow-up queue & today's active visits | Rendered by: ReceptionHomeServlet (/reception/home) | Uses: layout/header.jspf, layout/reception-sidebar.jspf, layout/footer.jspf, app.js ([data-confirm]) === --%>
 <c:set var="activeNav" value="reception-home" />
 <!DOCTYPE html>
 <html lang="en">
@@ -27,10 +28,12 @@
             </div>
         </div>
 
+        <%-- Display flash confirmation message after cancellation/reschedule PRG redirects --%>
         <c:if test="${not empty message}">
             <div class="alert alert-success" role="status"><c:out value="${message}" /></div>
         </c:if>
 
+        <%-- Clinic-wide operations KPI summary grid --%>
         <section class="stats-grid" aria-label="Clinic operations summary">
             <div class="stat-card">
                 <div class="stat-top">
@@ -77,6 +80,7 @@
             </div>
         </section>
 
+        <%-- RECEPTION_ACTION_REQUIRED conflict queue resulting from doctor availability changes or deactivations --%>
         <section class="card">
             <div class="card-header">
                 <div>
@@ -87,6 +91,7 @@
                     <c:out value="${fn:length(followUps)}" /> conflict(s)
                 </span>
             </div>
+            <%-- Render pending follow-up conflict table or clear-queue confirmation --%>
             <c:choose>
                 <c:when test="${not empty followUps}">
                     <div class="table-wrap">
@@ -102,6 +107,7 @@
                             </tr>
                             </thead>
                             <tbody>
+                            <%-- Iterate over conflicted visits awaiting patient callback and reschedule/cancel resolution --%>
                             <c:forEach var="fu" items="${followUps}">
                                 <tr>
                                     <td><strong><c:out value="${fu.code}" /></strong></td>
@@ -112,6 +118,7 @@
                                     <td>
                                         <c:out value="${fu.doctorName}" /><br>
                                         <span class="field-hint"><c:out value="${fu.specialty}" /></span>
+                                        <%-- Badge inactive doctors so Reception knows to reschedule with another specialist --%>
                                         <c:if test="${not fu.doctorActive}">
                                             <span class="badge badge-neutral">Inactive</span>
                                         </c:if>
@@ -126,6 +133,7 @@
                                         <div class="table-actions">
                                             <a class="btn btn-primary btn-sm" href="${pageContext.request.contextPath}/reception/reschedule?id=${fu.appointmentId}">Reschedule</a>
                                             <a class="btn btn-secondary btn-sm" href="${pageContext.request.contextPath}/reception/appointment?id=${fu.appointmentId}">Details</a>
+                                            <%-- CSRF-protected cancellation form guarded by app.js confirmation modal --%>
                                             <form method="post" action="${pageContext.request.contextPath}/reception/cancel"
                                                   data-confirm="Did the patient explicitly ask to cancel? Confirming permanently cancels this appointment.">
                                                 <input type="hidden" name="_csrf" value="${csrfToken}">
@@ -148,11 +156,13 @@
             </c:choose>
         </section>
 
+        <%-- Today's active BOOKED consultations across all clinic doctors --%>
         <section class="card">
             <div class="card-header">
                 <h2>Today's Active Appointments (<c:out value="${todayDate}" />)</h2>
                 <a class="btn btn-secondary btn-sm" href="${pageContext.request.contextPath}/reception/appointments?date=${todayDate}&amp;status=BOOKED">Open Filtered List</a>
             </div>
+            <%-- Render today's active visits table or prompt to book a walk-in patient --%>
             <c:choose>
                 <c:when test="${not empty todayAppointments}">
                     <div class="table-wrap">
@@ -168,6 +178,7 @@
                             </tr>
                             </thead>
                             <tbody>
+                            <%-- Iterate over today's clinic-wide BOOKED appointments --%>
                             <c:forEach var="entry" items="${todayAppointments}">
                                 <tr>
                                     <td><strong><c:out value="${fn:substring(entry.startTime, 11, 16)}" /> &ndash; <c:out value="${fn:substring(entry.endTime, 11, 16)}" /></strong></td>

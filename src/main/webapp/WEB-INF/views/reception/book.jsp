@@ -1,6 +1,7 @@
 <%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%@ taglib prefix="c" uri="jakarta.tags.core" %>
 <%@ taglib prefix="fn" uri="jakarta.tags.functions" %>
+<%-- === MISSION: Guided 5-step Reception desk booking workflow & printable PRG receipt | Rendered by: ReceptionBookingServlet (/reception/book) | Uses: layout/header.jspf, layout/reception-sidebar.jspf, layout/footer.jspf, app.js ([data-copy-code], [data-print-receipt]) === --%>
 <c:set var="activeNav" value="reception-book" />
 <!DOCTYPE html>
 <html lang="en">
@@ -29,7 +30,9 @@
             </div>
         </div>
 
+        <%-- Switch between confirmed PRG receipt card and the interactive 5-step booking form --%>
         <c:choose>
+            <%-- Confirmed booking receipt state with cancellation code copy and print controls --%>
             <c:when test="${not empty confirmation}">
                 <section class="card code-card">
                     <div class="alert alert-success" role="status">
@@ -52,6 +55,7 @@
                             <dt>Doctor</dt>
                             <dd>
                                 <c:out value="${confirmation.doctorName}" />
+                                <%-- Include doctor specialty when metadata is present --%>
                                 <c:if test="${not empty confirmedDoctor}">
                                     &middot; <c:out value="${confirmedDoctor.specialty}" />
                                 </c:if>
@@ -73,7 +77,9 @@
                 </section>
             </c:when>
 
+            <%-- Active 5-step guided booking mode --%>
             <c:otherwise>
+                <%-- Progress stepper reflecting patient info, doctor, date, slot, and confirmation readiness --%>
                 <div class="stepper" aria-label="Reception booking steps">
                     <div class="stepper-step ${not empty draft.patientName ? 'is-done' : 'is-current'}">
                         <span class="step-number">1</span>
@@ -97,6 +103,7 @@
                     </div>
                 </div>
 
+                <%-- Display booking failure or slot lookup validation alerts --%>
                 <c:if test="${not empty error}">
                     <div class="alert alert-error" role="alert"><c:out value="${error}" /></div>
                 </c:if>
@@ -104,6 +111,7 @@
                     <div class="alert alert-error" role="alert"><c:out value="${slotError}" /></div>
                 </c:if>
 
+                <%-- Step 2 & 3: GET specialty, doctor & date selector loading available slots --%>
                 <section class="card">
                     <div class="card-header">
                         <h2>Step 2 &amp; 3 &mdash; Select Specialty, Doctor &amp; Date</h2>
@@ -139,6 +147,7 @@
                         <button class="btn btn-secondary" type="submit">Load Slots</button>
                     </form>
 
+                    <%-- Horizontal 14-day quick navigation tabs preserving specialty and doctor selections --%>
                     <div class="day-tabs" role="navigation" aria-label="Upcoming clinic dates">
                         <c:forEach var="tab" items="${dayTabs}">
                             <a class="day-tab ${tab.selected ? 'is-active' : ''}"
@@ -151,9 +160,11 @@
                     </div>
                 </section>
 
+                <%-- Two-column split: Step 4 slot board (left) and Step 1 & 5 patient form + confirmation (right) --%>
                 <div class="split-layout">
                     <section class="card">
                         <h2>Step 4 &mdash; Pick Consultation Slot</h2>
+                        <%-- Require a chosen doctor before rendering Morning/Afternoon slot chips --%>
                         <c:choose>
                             <c:when test="${empty doctorId}">
                                 <div class="empty-state">
@@ -161,6 +172,7 @@
                                 </div>
                             </c:when>
                             <c:when test="${not empty slotBoard}">
+                                <%-- Pre-scan slotBoard to hide empty Morning/Afternoon sections --%>
                                 <c:set var="hasMorning" value="false" />
                                 <c:set var="hasAfternoon" value="false" />
                                 <c:forEach var="s" items="${slotBoard}">
@@ -168,6 +180,7 @@
                                     <c:if test="${fn:substring(s.startTime, 11, 13) ge '12'}"><c:set var="hasAfternoon" value="true" /></c:if>
                                 </c:forEach>
 
+                                <%-- Morning consultation slots (< 12:00) --%>
                                 <c:if test="${hasMorning}">
                                     <div class="slot-section">
                                         <div class="slot-section-title"><span>Morning</span></div>
@@ -195,6 +208,7 @@
                                     </div>
                                 </c:if>
 
+                                <%-- Afternoon consultation slots (>= 12:00) --%>
                                 <c:if test="${hasAfternoon}">
                                     <div class="slot-section">
                                         <div class="slot-section-title"><span>Afternoon</span></div>
@@ -228,13 +242,16 @@
                                 </div>
                             </c:otherwise>
                         </c:choose>
+                        <%-- Show startTime validation feedback when submitting without picking a slot --%>
                         <c:if test="${not empty errors.startTime}">
                             <p class="field-error" role="alert"><c:out value="${errors.startTime}" /></p>
                         </c:if>
                     </section>
 
+                    <%-- Sticky patient capture & CSRF-protected POST booking panel --%>
                     <aside class="card sticky-summary">
                         <h2>Step 1 &amp; 5 &mdash; Patient Info &amp; Confirm</h2>
+                        <%-- CSRF-protected POST form handled by ReceptionBookingServlet --%>
                         <form class="form-stack" method="post" action="${pageContext.request.contextPath}/reception/book">
                             <input type="hidden" name="_csrf" value="${csrfToken}">
                             <c:if test="${not empty specialtyId}">
@@ -248,6 +265,7 @@
                                 <label for="recPatientName">Patient full name <span class="required-mark">*</span></label>
                                 <input id="recPatientName" name="patientName" type="text" maxlength="120" required
                                        placeholder="e.g. Youssef Trabelsi" value="<c:out value='${draft.patientName}' />">
+                                <%-- Display field validation error for patient full name --%>
                                 <c:if test="${not empty errors.patientName}">
                                     <p class="field-error" role="alert"><c:out value="${errors.patientName}" /></p>
                                 </c:if>
@@ -257,6 +275,7 @@
                                 <label for="recPatientPhone">Phone number <span class="required-mark">*</span></label>
                                 <input id="recPatientPhone" name="patientPhone" type="text" maxlength="40" required
                                        placeholder="e.g. +216 22 456 789" value="<c:out value='${draft.patientPhone}' />">
+                                <%-- Display field validation error for patient phone number --%>
                                 <c:if test="${not empty errors.patientPhone}">
                                     <p class="field-error" role="alert"><c:out value="${errors.patientPhone}" /></p>
                                 </c:if>
@@ -267,11 +286,13 @@
                                 <input id="recPatientEmail" name="patientEmail" type="email" maxlength="254" required
                                        placeholder="youssef.trabelsi@gmail.com" value="<c:out value='${draft.patientEmail}' />">
                                 <p class="field-hint">Gmail only (fullname@gmail.com).</p>
+                                <%-- Display field validation error for patient Gmail address --%>
                                 <c:if test="${not empty errors.patientEmail}">
                                     <p class="field-error" role="alert"><c:out value="${errors.patientEmail}" /></p>
                                 </c:if>
                             </div>
 
+                            <%-- Live summary reflecting currently chosen doctor and slot chip --%>
                             <dl class="detail-list" style="grid-template-columns:1fr; margin-top:4px;">
                                 <div class="detail-item">
                                     <dt>Selected Doctor</dt>
@@ -300,6 +321,7 @@
                                 </div>
                             </dl>
 
+                            <%-- Show missing doctor validation error if POST submitted before selecting a doctor --%>
                             <c:if test="${not empty errors.doctorId}">
                                 <p class="field-error" role="alert"><c:out value="${errors.doctorId}" /></p>
                             </c:if>

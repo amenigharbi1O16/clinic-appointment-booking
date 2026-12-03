@@ -1,3 +1,23 @@
+# ============================================================
+# MISSION
+# ============================================================
+# Idempotently installs the PostgreSQL 42.7.14 WildFly module and registers
+# the PostgreSQL JDBC driver and ClinicDS datasource (java:/jboss/datasources/ClinicDS)
+# inside standalone.xml without writing any database password to disk.
+#
+# Flow:
+#   1. Resolve WildFly paths, Maven driver JAR, and module directory layout
+#   2. Validate prerequisites and inspect any existing driver/ClinicDS/module config
+#   3. Install module JAR and module.xml if not yet present
+#   4. Add <driver name="postgresql"> and <datasource jndi-name="java:/jboss/datasources/ClinicDS">
+#   5. Atomically write standalone.xml with a timestamped backup
+#
+# Collaborates with:
+#   - WildFly standalone.xml & org.postgresql module
+#   - Start-WildFlyProd.ps1 (supplies ${env.CLINIC_DB_PASSWORD} at runtime)
+#   - persistence.xml (references java:/jboss/datasources/ClinicDS)
+# ============================================================
+
 [CmdletBinding()]
 param(
     [string]$WildFlyHome = $(if ($env:WILDFLY_HOME) { $env:WILDFLY_HOME } else { 'C:\Users\USER\Downloads\wildfly-42.0.0.Final' }),
@@ -7,8 +27,10 @@ param(
     [string]$DatabaseUser = 'clinic_app'
 )
 
+# Fail fast on any cmdlet, XML, or filesystem error.
 $ErrorActionPreference = 'Stop'
 
+# Resolve WildFly configuration path, local Maven PostgreSQL driver, and target JDBC URL.
 $standaloneConfig = Join-Path $WildFlyHome 'standalone\configuration\standalone.xml'
 $mavenDriver = Join-Path $env:USERPROFILE '.m2\repository\org\postgresql\postgresql\42.7.14\postgresql-42.7.14.jar'
 $expectedUrl = "jdbc:postgresql://${DatabaseHost}:${DatabasePort}/${DatabaseName}"
@@ -24,6 +46,7 @@ $moduleDirectory = if (Test-Path -LiteralPath (Join-Path $customModuleDir 'modul
 $moduleDescriptor = Join-Path $moduleDirectory 'module.xml'
 $moduleJar = Join-Path $moduleDirectory 'postgresql-42.7.14.jar'
 
+# Abort early if standalone.xml or the local Maven PostgreSQL driver JAR is missing.
 if (-not (Test-Path -LiteralPath $standaloneConfig -PathType Leaf)) {
     throw "WildFly configuration was not found: $standaloneConfig"
 }
@@ -31,6 +54,7 @@ if (-not (Test-Path -LiteralPath $mavenDriver -PathType Leaf)) {
     throw "PostgreSQL 42.7.14 driver was not found in the Maven cache: $mavenDriver"
 }
 
+# WildFly JBoss Modules descriptor declaring org.postgresql and its JDK dependencies.
 $moduleXml = @'
 <?xml version="1.0" encoding="UTF-8"?>
 <module xmlns="urn:jboss:module:1.9" name="org.postgresql">
@@ -47,6 +71,7 @@ $moduleXml = @'
 </module>
 '@
 
+# Load standalone.xml while preserving formatting/whitespace so diffs stay minimal.
 $document = [System.Xml.XmlDocument]::new()
 $document.PreserveWhitespace = $true
 $document.Load($standaloneConfig)
@@ -61,6 +86,7 @@ if ($null -eq $drivers) {
     throw 'The WildFly datasources subsystem has no drivers element.'
 }
 
+# Verify any existing postgresql driver or ClinicDS matches expected settings; never overwrite custom config.
 $existingDriver = $drivers.SelectSingleNode("./*[local-name()='driver' and @name='postgresql']")
 if ($null -ne $existingDriver -and $existingDriver.GetAttribute('module') -ne 'org.postgresql') {
     throw 'A different postgresql driver registration already exists; it was left unchanged.'
@@ -72,6 +98,7 @@ if ($null -ne $existingDataSource) {
     $securityElement = $existingDataSource.SelectSingleNode("./*[local-name()='security']")
     $existingUserNode = $existingDataSource.SelectSingleNode("./*[local-name()='security']/*[local-name()='user-name']")
     $existingPasswordNode = $existingDataSource.SelectSingleNode("./*[local-name()='security']/*[local-name()='password']")
+    # Normalize both child-element and attribute forms of <security> user-name / password before comparing.
     $actualUrl = if ($null -ne $existingUrl) { $existingUrl.InnerText.Trim() } else { '' }
     $actualDriver = if ($null -ne $existingDriverName) { $existingDriverName.InnerText.Trim() } else { '' }
     $actualUser = if ($null -ne $existingUserNode) {
@@ -92,6 +119,7 @@ if ($null -ne $existingDataSource) {
     }
 }
 
+# Verify any existing WildFly module descriptor and JAR checksum match PostgreSQL 42.7.14.
 if (Test-Path -LiteralPath $moduleDescriptor -PathType Leaf) {
     $installedModuleXml = [xml](Get-Content -LiteralPath $moduleDescriptor -Raw)
     if ($installedModuleXml.module.name -ne 'org.postgresql') {
@@ -106,6 +134,7 @@ if (Test-Path -LiteralPath $moduleJar -PathType Leaf) {
     }
 }
 
+# Create the org.postgresql module directory and copy missing driver/descriptor artifacts.
 New-Item -ItemType Directory -Path $moduleDirectory -Force | Out-Null
 if (-not (Test-Path -LiteralPath $moduleJar -PathType Leaf)) {
     Copy-Item -LiteralPath $mavenDriver -Destination $moduleJar
@@ -114,6 +143,7 @@ if (-not (Test-Path -LiteralPath $moduleDescriptor -PathType Leaf)) {
     Set-Content -LiteralPath $moduleDescriptor -Value $moduleXml -Encoding UTF8
 }
 
+# Register the postgresql JDBC driver element if it is not yet configured.
 $configurationChanged = $false
 if ($null -eq $existingDriver) {
     $driverNode = $document.CreateElement('driver', $dataSourcesNamespace)
@@ -136,6 +166,7 @@ if ($null -eq $existingDriver) {
     $configurationChanged = $true
 }
 
+# Register the ClinicDS datasource referencing ${env.CLINIC_DB_PASSWORD} if missing.
 if ($null -eq $existingDataSource) {
     $dataSourceNode = $document.CreateElement('datasource', $dataSourcesNamespace)
     $dataSourceNode.SetAttribute('jndi-name', 'java:/jboss/datasources/ClinicDS')
@@ -174,6 +205,7 @@ if ($null -eq $existingDataSource) {
     $configurationChanged = $true
 }
 
+# Write updated standalone.xml via temp file + timestamped backup when XML changes were made.
 if ($configurationChanged) {
     $timestamp = Get-Date -Format 'yyyyMMdd-HHmmss'
     $backupPath = "$standaloneConfig.backup-$timestamp.bak"

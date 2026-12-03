@@ -7,16 +7,28 @@ import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 
 /**
- * Exposes a lightweight plain-text health probe for verifying server and WAR startup.
+ * ============================================================
+ * MISSION
+ * ============================================================
  *
- * <p><b>MISSION:</b> Allow automated deployment checks to confirm Undertow/servlet readiness.<br>
- * <b>Flow:</b> GET {@code /ping} -> responds HTTP 200 {@code text/plain} {@code pong}.</p>
+ * Exposes a lightweight plain-text health probe for verifying WildFly/Undertow WAR deployment
+ * and Servlet readiness without database or session overhead.
+ *
+ * Route mapping:
+ *   - {@code GET /ping} -> responds HTTP 200 {@code text/plain;charset=UTF-8} with body {@code pong}.
  */
 @WebServlet("/ping")
 public class PingServlet extends HttpServlet {
-    /** Returns a plain-text liveness response used to check the deployed web context. */
+
+    /**
+     * Writes a plain-text {@code "pong"} liveness response confirming the web context is active.
+     *
+     * @param req  incoming HTTP GET probe request
+     * @param resp outgoing HTTP response
+     */
     @Override
     protected void doGet(HttpServletRequest req, HttpServletResponse resp) throws IOException {
+        // Respond directly with plain-text UTF-8 liveness marker without creating an HTTP session.
         resp.setContentType("text/plain;charset=UTF-8");
         resp.getWriter().write("pong");
     }

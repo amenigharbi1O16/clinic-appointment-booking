@@ -20,10 +20,28 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+/**
+ * ============================================================
+ * MISSION
+ * ============================================================
+ * H2 JPA integration test verifying {@link DataSeeder} idempotency and profile
+ * gating via filtered {@code clinic.properties} ({@code clinic.seed.enabled}).
+ * Ensures zero demo records are inserted when seeding is disabled and exact
+ * non-duplicated specialties, doctors, receptionist, BCrypt hashes, and
+ * availability windows are seeded when enabled.
+ *
+ * Verifies:
+ *   - {@link tn.clinic.service.DataSeeder}
+ *   - {@link tn.clinic.security.PasswordHasher}
+ *   - Repositories extending {@link JpaRepositoryIntegrationTestSupport}
+ * ============================================================
+ */
 class DataSeederIntegrationTest extends JpaRepositoryIntegrationTestSupport {
 
+    /** Invokes DataSeeder.seed() twice and asserts profile-appropriate row counts and BCrypt credentials. */
     @Test
     void seedsDevDataOnceAndHonorsTheSelectedMavenProfile() throws ReflectiveOperationException {
+        // Arrange: wire real EntityManager-backed repositories and PasswordHasher into DataSeeder.
         SpecialtyRepository specialtyRepository = injectEntityManager(new SpecialtyRepository());
         DoctorRepository doctorRepository = injectEntityManager(new DoctorRepository());
         AvailabilitySlotRepository slotRepository = injectEntityManager(
@@ -39,6 +57,7 @@ class DataSeederIntegrationTest extends JpaRepositoryIntegrationTestSupport {
         setField(seeder, "passwordHasher", passwordHasher);
         setField(seeder, "clinicConfig", new ClinicConfig());
 
+        // Act: invoke seed() twice to verify idempotency.
         boolean seedEnabled = isSeedEnabledForThisBuild();
         seeder.seed();
         seeder.seed();
@@ -50,6 +69,7 @@ class DataSeederIntegrationTest extends JpaRepositoryIntegrationTestSupport {
                         "SELECT COUNT(s) FROM AvailabilitySlot s", Long.class)
                 .getSingleResult();
 
+        // Assert: production profile (seedDisabled) must remain completely empty.
         if (!seedEnabled) {
             assertEquals(0, userCount);
             assertEquals(0, specialtyRepository.findAll().size());
@@ -58,11 +78,13 @@ class DataSeederIntegrationTest extends JpaRepositoryIntegrationTestSupport {
             return;
         }
 
+        // Assert: dev profile seeds exactly 4 users, 3 specialties, 3 doctors, and 5 slots without duplicates.
         assertEquals(4, userCount, "Three doctors and one receptionist are seeded");
         assertEquals(3, specialtyRepository.findAll().size());
         assertEquals(3, doctorRepository.findAll().size());
         assertEquals(5, slotCount, "The repeated seed call must not duplicate availability");
 
+        // Verify seeded doctor and reception passwords are BCrypt-hashed rather than plaintext.
         User doctorAccount = userRepository.findByEmail("ahmed.benali@gmail.com");
         assertEquals(Role.DOCTOR, doctorAccount.getRole());
         assertTrue(doctorAccount.isActive());
@@ -75,6 +97,7 @@ class DataSeederIntegrationTest extends JpaRepositoryIntegrationTestSupport {
         assertTrue(passwordHasher.matches("Recept@123", receptionAccount.getPasswordHash()));
     }
 
+    /** Reads filtered classpath clinic.properties to detect whether seeding is enabled for this Maven profile. */
     private boolean isSeedEnabledForThisBuild() {
         Properties properties = new Properties();
         try (InputStream input = getClass().getClassLoader()
@@ -89,6 +112,7 @@ class DataSeederIntegrationTest extends JpaRepositoryIntegrationTestSupport {
         return Boolean.parseBoolean(properties.getProperty("clinic.seed.enabled", "false"));
     }
 
+    /** Reflective field injector used to populate CDI fields on DataSeeder. */
     private void setField(Object target, String name, Object value)
             throws ReflectiveOperationException {
         Field field = target.getClass().getDeclaredField(name);

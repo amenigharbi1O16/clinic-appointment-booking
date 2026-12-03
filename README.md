@@ -11,9 +11,9 @@ Clinic Appointment Booking is a database-driven Jakarta EE 11 web application (z
 | Platform and WAR | Jakarta EE 11, Maven WAR (`clinic-booking.war`), Java `--release 21`. | `mvn clean test` and `mvn clean package -Pprod` pass locally under Temurin JDK 25 (`--release 21`; no local JDK 21 runtime installed). |
 | Model and Persistence | Five JPA entities, 4-state `AppointmentStatus`, nullable `rescheduledTo` self-link, named JPQL and Criteria queries, and JTA `DELAYED_ACQUISITION_AND_RELEASE_AFTER_TRANSACTION` connection handling. | `src/main/java/tn/clinic/model`, `tn.clinic.repository`, [ERD](docs/erd.md), [Persistence Config](src/main/resources/META-INF/persistence.xml). |
 | Booking, Validation & Conflicts | Backend `InputValidation` enforces mandatory phone (`<= 40`) + mandatory `fullname@gmail.com` on patients, Gmail + strong password complexity (`8–72`, uppercase, digit, special char) on new staff accounts, half-open intervals (`TimeRange`), `PESSIMISTIC_WRITE` doctor lock, `RECEPTION_ACTION_REQUIRED` transitions, and atomic `rescheduleForReception`. | `InputValidationTest`, `UserServiceTest`, `AppointmentServiceTest`, `FormValidationServletTest`, `RestApiHttpIntegrationTest`, `ConcurrentBookingTest` (H2), and opt-in PostgreSQL tests (`CLINIC_PG_URL`). |
-| Web and Security | Servlets/JSP/JSTL (`0` scriptlets, `<c:out>` escaping), role-isolated navigation, `SecurityFilter` path normalization, `CsrfFilter`, `BCrypt` cost `12`, `HttpOnly` + `-Pprod` `Secure` session cookies, and preserved login compatibility (`AuthService`) for existing production accounts. | Automated unit/filter/servlet tests (`179` tests across `30` classes, `175` passing + `4` opt-in PG skipped) plus live WildFly 42 `-Pprod` HTTPS (`8443`) checks. |
+| Web and Security | Servlets/JSP/JSTL (`0` scriptlets, `<c:out>` escaping), role-isolated navigation, `SecurityFilter` path normalization, `CsrfFilter`, `BCrypt` cost `12`, `HttpOnly` + `-Pprod` `Secure` session cookies, and preserved login compatibility (`AuthService`) for existing production accounts. | Automated unit/filter/servlet tests (`183` tests across `30` classes, `179` passing + `4` opt-in PG skipped) plus live WildFly 42 `-Pprod` HTTPS (`8443`) checks. |
 | REST API | JAX-RS resources (`/api`), DTO payloads, session/CSRF guards, and mapped JSON errors (`400`/`401`/`403`/`404`/`409`). | [API Contract](docs/api.md), [Request Paths](docs/request-path.md), `RestApiHttpIntegrationTest` (`16` tests), and live WildFly 42 `-Pprod` REST checks (`200/201/204/400/401/403/404/409`). |
-| PostgreSQL / WildFly | WildFly `42.0.0.Final` (`C:\Users\USER\Downloads\wildfly-42.0.0.Final`) runs PostgreSQL module `42.7.14`, `java:/jboss/datasources/ClinicDS` (`127.0.0.1:5432/clinic_booking`, `${env.CLINIC_DB_PASSWORD}`), HTTPS (`8443`), and `-Pprod` WAR (`target/clinic-booking.war`, `SHA256=12C1F77240D646416069D2FF278C30BD5EF5BD3579FE1A957767F555D4D25928`) with `ClinicDS:test-connection-in-pool` = `[true]`, live specialties, `RECEPTION` account, 2 `DOCTOR` profiles, availability slots, and patient Web/REST flows verified. | Human action required: re-run opt-in PostgreSQL Surefire tests with `CLINIC_PG_URL` + `$env:CLINIC_DB_PASSWORD` (`0 skipped`), run authenticated `DOCTOR`/`RECEPTION` portal & REST schedule/IDOR checks with live staff credentials, run non-destructive `pg_dump`/`pg_restore` rehearsal on `clinic_booking`, optionally test on JDK 21 runtime, and authorize final Git release/tag. |
+| PostgreSQL / WildFly | WildFly `42.0.0.Final` (`C:\Users\USER\Downloads\wildfly-42.0.0.Final`) runs PostgreSQL module `42.7.14`, `java:/jboss/datasources/ClinicDS` (`127.0.0.1:5432/clinic_booking`, `${env.CLINIC_DB_PASSWORD}`), HTTPS (`8443`), and `-Pprod` WAR (`target/clinic-booking.war`, `SHA256=FEF30CA1228D3096CAC9B75591C1A2F042281C0D4F481EBE569EBF4C3966E190`) with `ClinicDS:test-connection-in-pool` = `[true]`, live specialties, `RECEPTION` account, 2 `DOCTOR` profiles, availability slots, and patient Web/REST flows verified. | Human action required: re-run opt-in PostgreSQL Surefire tests with `CLINIC_PG_URL` + `$env:CLINIC_DB_PASSWORD` (`0 skipped`), run authenticated `DOCTOR`/`RECEPTION` portal & REST schedule/IDOR checks with live staff credentials, run non-destructive `pg_dump`/`pg_restore` rehearsal on `clinic_booking`, optionally test on JDK 21 runtime, and push branch/tag if hosting remotely. |
 
 See [`PRODUCTION_CHECKLIST.md`](PRODUCTION_CHECKLIST.md) for the full item-by-item verification status.
 
@@ -132,7 +132,7 @@ $backupFile = Join-Path $backupRoot "clinic_booking-$(Get-Date -Format 'yyyyMMdd
 
 ## Test Suite Overview & Real Evidence Captures
 
-Run `mvn clean test` offline (`179` tests across `30` classes: `175` pass with `0` failures and `0` errors; `4` opt-in PostgreSQL tests skip unless `CLINIC_PG_URL` is configured). To execute all `179` tests against `clinic_booking` with `0` skipped:
+Run `mvn clean test` offline (`183` tests across `30` classes: `179` pass with `0` failures and `0` errors; `4` opt-in PostgreSQL tests skip unless `CLINIC_PG_URL` is configured). To execute all `183` tests against `clinic_booking` with `0` skipped:
 
 ```powershell
 $env:CLINIC_PG_URL = 'jdbc:postgresql://127.0.0.1:5432/clinic_booking'
@@ -164,10 +164,10 @@ Real verification captures stored in `docs/img/`:
 | `RestApiHttpIntegrationTest` | End-to-end Jersey/Grizzly HTTP/JSON routing, DTO validation (mandatory phone + Gmail), and status mapping. |
 | `InputValidationTest` | Gmail normalization/domain rules, mandatory phone validation, and 8–72 password complexity including arbitrary special characters. |
 | `PasswordHasherTest` | BCrypt hash verification (`COST = 12`) without storing plaintext passwords. |
-| `AppointmentServiceTest` | Booking rules, mandatory phone + Gmail checks, overlap/availability checks, cancellation window, atomic `rescheduleForReception`, and IDOR guards. |
+| `AppointmentServiceTest` | Booking rules, mandatory phone + Gmail checks, overlap/availability checks, cancellation window, past-appointment cancellation/reschedule rejection, atomic `rescheduleForReception`, and IDOR guards. |
 | `AuthorizationServiceTest` | Authentication checks, role checks, and doctor profile ownership enforcement. |
 | `AuthServiceTest` | Credential validation, inactive-account blocking, email trimming/lowercasing, and password matching (including pre-existing accounts). |
-| `AvailabilityCancellationWorkflowIntegrationTest` | End-to-end JPA/service workflow when availability withdrawal flags bookings as `RECEPTION_ACTION_REQUIRED` and heals clean edits. |
+| `AvailabilityCancellationWorkflowIntegrationTest` | End-to-end JPA/service workflow when availability withdrawal flags bookings as `RECEPTION_ACTION_REQUIRED`, heals clean edits, and blocks cancelling/rescheduling passed appointments. |
 | `AvailabilityServiceTest` | Add/edit/remove availability periods, automatic conflict flagging, and automatic recovery. |
 | `DataSeederIntegrationTest` | Idempotent `dev` seeding (`@gmail.com` + compliant passwords) and `-Pprod` opt-out behavior. |
 | `DoctorServiceTest` | Active/all doctor listing, specialty filtering, profile lookup, and inactive/unknown doctor errors. |
@@ -176,7 +176,7 @@ Real verification captures stored in `docs/img/`:
 | `CsrfFilterTest` | State-mutating requests rejected without valid CSRF tokens and accepted with matching tokens. |
 | `RestSecurityFilterTest` | Session, role, doctor ownership, and CSRF enforcement on `/api/*`. |
 | `SecurityFilterTest` | Anonymous redirect enforcement, matrix parameter stripping (`;jsessionid=...`), role blocking, and disabled-account eviction. |
-| `FormValidationServletTest` | Backend Servlet validation on `BookingServlet`, `ReceptionBookingServlet`, and `UserAdminServlet`. |
+| `FormValidationServletTest` | Backend Servlet validation on `BookingServlet`, `ReceptionBookingServlet`, and `UserAdminServlet`, plus disabled actions on passed appointments across cancel/detail/reschedule Servlets. |
 | `WebErrorsTest` | Unwraps business exceptions and `EJBException` wrappers into controlled HTTP `400`/`401`/`403`/`404`/`409` statuses. |
 
 ## Documentation Structure

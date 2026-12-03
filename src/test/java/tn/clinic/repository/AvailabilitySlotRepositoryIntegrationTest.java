@@ -10,10 +10,23 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+/**
+ * ============================================================
+ * MISSION
+ * ============================================================
+ * H2 JPA integration tests verifying {@link AvailabilitySlotRepository}
+ * half-open interval overlap, containment coverage, and exact-window JPQL queries.
+ *
+ * Verifies:
+ *   - {@link tn.clinic.repository.AvailabilitySlotRepository}
+ * ============================================================
+ */
 class AvailabilitySlotRepositoryIntegrationTest extends JpaRepositoryIntegrationTestSupport {
 
+    /** Exercises overlap, containment coverage, and exact-match queries against a persisted 09:00-12:00 slot. */
     @Test
     void queriesPersistedAvailabilityByOverlapCoverageAndExactRange() {
+        // Arrange: persist a 09:00-12:00 availability window for the test doctor.
         AvailabilitySlotRepository repository = injectEntityManager(
                 new AvailabilitySlotRepository());
         Doctor doctor = persistDoctorGraph();
@@ -24,6 +37,7 @@ class AvailabilitySlotRepositoryIntegrationTest extends JpaRepositoryIntegration
         repository.save(slot);
         entityManager.flush();
 
+        // Assert: overlapping window matches, adjacent [12:00,13:00) does not, coverage & exact match behave strictly.
         assertEquals(1, repository.findByDoctorAndInterval(
                 doctor.getId(), time(11, 30), time(12, 30)).size());
         assertTrue(repository.findByDoctorAndInterval(
@@ -39,6 +53,7 @@ class AvailabilitySlotRepositoryIntegrationTest extends JpaRepositoryIntegration
                 doctor.getId(), time(9, 0), time(11, 0)));
     }
 
+    /** Helper constructing a LocalDateTime on fixed date 2030-04-03. */
     private LocalDateTime time(int hour, int minute) {
         return LocalDateTime.of(2030, 4, 3, hour, minute);
     }

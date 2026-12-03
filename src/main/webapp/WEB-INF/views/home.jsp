@@ -1,6 +1,7 @@
 <%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%@ taglib prefix="c" uri="jakarta.tags.core" %>
 <%@ taglib prefix="fn" uri="jakarta.tags.functions" %>
+<%-- === MISSION: Public clinic landing page with quick slot search, specialty cards & active doctor directory | Rendered by: HomeServlet | Uses: layout/header.jspf, layout/footer.jspf, app.js ([data-quick-search]) === --%>
 <c:set var="activeNav" value="home" />
 <!DOCTYPE html>
 <html lang="en">
@@ -13,6 +14,7 @@
 <body>
 <%@ include file="/WEB-INF/views/layout/header.jspf" %>
 <main class="page-container">
+    <%-- Hero banner with primary public calls to action and live clinic snapshot --%>
     <section class="hero-section">
         <div>
             <span class="hero-eyebrow">
@@ -58,6 +60,7 @@
         </div>
     </section>
 
+    <%-- Three-step patient onboarding strip --%>
     <section id="how-it-works" class="card how-it-works-card" aria-label="How booking works">
         <div class="card-header">
             <div>
@@ -109,6 +112,7 @@
         </div>
     </section>
 
+    <%-- Quick appointment search banner enhanced by app.js ([data-quick-search]) --%>
     <section class="search-bar-card" aria-label="Quick appointment search">
         <div class="search-bar-head">
             <div>
@@ -117,6 +121,7 @@
             </div>
             <span class="badge badge-info">Real-time slots</span>
         </div>
+        <%-- GET search form: app.js dynamically routes to /slots when a doctor is chosen or /doctors otherwise --%>
         <form data-quick-search="true"
               data-slots-url="${pageContext.request.contextPath}/slots"
               data-doctors-url="${pageContext.request.contextPath}/doctors"
@@ -127,6 +132,7 @@
                     <label for="quickSpecialty">Specialty</label>
                     <select id="quickSpecialty" name="specialtyId" data-quick-specialty="true">
                         <option value="">All specialties</option>
+                        <%-- Populate active clinic specialties for client-side doctor filtering --%>
                         <c:forEach var="spec" items="${specialties}">
                             <option value="${spec.id}" data-specialty-name="<c:out value='${spec.name}' />">
                                 <c:out value="${spec.name}" />
@@ -138,6 +144,7 @@
                     <label for="quickDoctor">Doctor</label>
                     <select id="quickDoctor" name="doctorId" data-quick-doctor="true">
                         <option value="">Any active doctor</option>
+                        <%-- Populate active doctors tagged with specialty name for app.js filtering --%>
                         <c:forEach var="doc" items="${doctors}">
                             <option value="${doc.id}" data-specialty-name="<c:out value='${doc.specialty}' />">
                                 <c:out value="${doc.fullName}" /> (<c:out value="${doc.specialty}" />)
@@ -162,14 +169,17 @@
         </form>
     </section>
 
+    <%-- Medical specialties grid section --%>
     <section class="card">
         <div class="card-header">
             <h2>Find care by specialty</h2>
             <a class="btn btn-secondary btn-sm" href="${pageContext.request.contextPath}/specialties">All Specialties</a>
         </div>
+        <%-- Render specialty cards when active departments exist, otherwise show empty state --%>
         <c:choose>
             <c:when test="${not empty specialtyCards}">
                 <div class="cards-grid">
+                    <%-- Iterate over each medical specialty card --%>
                     <c:forEach var="specialty" items="${specialtyCards}">
                         <article class="specialty-card">
                             <div>
@@ -197,14 +207,17 @@
         </c:choose>
     </section>
 
+    <%-- Featured active doctors directory preview --%>
     <section class="card">
         <div class="card-header">
             <h2>Our Doctors</h2>
             <a class="btn btn-secondary btn-sm" href="${pageContext.request.contextPath}/doctors">Full Doctor Directory</a>
         </div>
+        <%-- Render active doctor cards with availability badges or fallback empty state --%>
         <c:choose>
             <c:when test="${not empty directoryDoctors}">
                 <div class="cards-grid">
+                    <%-- Iterate over active clinic doctors and their computed next-slot summary --%>
                     <c:forEach var="item" items="${directoryDoctors}">
                         <c:set var="doctor" value="${item.doctor}" />
                         <article class="doctor-card">
@@ -221,6 +234,7 @@
                                 <p class="muted-desc" style="margin-top:10px;"><c:out value="${item.description}" /></p>
                                 <div class="table-actions" style="margin-top:10px;">
                                     <span class="badge badge-neutral"><c:out value="${doctor.consultationMinutes}" /> min consultation</span>
+                                    <%-- Show immediate today badge, next upcoming slot timestamp, or calendar prompt --%>
                                     <c:choose>
                                         <c:when test="${item.availableToday}">
                                             <span class="badge badge-success">Available today</span>

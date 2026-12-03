@@ -7,28 +7,29 @@
 
     <!--
         ============================================================
-        MISSION DU FICHIER
+        MISSION
         ============================================================
+        Configures the Jakarta Persistence 3.2 unit (clinicPU) used by
+        Hibernate inside WildFly. Declares JTA transaction management,
+        all five JPA entities, the Maven-profile-filtered datasource JNDI
+        name, schema handling mode, SQL logging, and PostgreSQL lock
+        timeout connection-handling behavior.
 
-        persistence.xml configure JPA.
-
-        Il indique à Jakarta Persistence :
-        - le nom de la persistence unit ;
-        - le type de transaction ;
-        - la datasource utilisée ;
-        - la stratégie de création des tables ;
-        - les options Hibernate.
+        Collaborates with:
+          - pom.xml (injects dev H2 vs. prod ClinicDS / validate flags)
+          - tn.clinic.model.* (five persisted JPA entities)
+          - tn.clinic.repository.* (injects EntityManager for clinicPU)
+          - WildFly standalone.xml (java:/jboss/datasources/ClinicDS)
+        ============================================================
     -->
 
     <persistence-unit name="clinicPU"
                       transaction-type="JTA">
 
-        <!--
-            Datasource H2 fournie par WildFly en développement.
-        -->
+        <!-- Maven filters this to ExampleDS (H2 dev) or ClinicDS (PostgreSQL prod). -->
         <jta-data-source>@clinic.datasource@</jta-data-source>
 
-        <!-- All five current JPA entities; AppointmentStatus is an enum, not an entity. -->
+        <!-- All five JPA entities; AppointmentStatus and Role are mapped enums, not standalone entities. -->
         <class>tn.clinic.model.User</class>
         <class>tn.clinic.model.Doctor</class>
         <class>tn.clinic.model.Specialty</class>
@@ -37,23 +38,15 @@
 
         <properties>
 
-            <!--
-            Valeur fournie par le profil Maven : dev recrée le schéma,
-            tandis que prod utilise validate et ne modifie pas le schéma.
-            -->
+            <!-- Profile-controlled DDL behavior: update in dev, strictly validate in prod. -->
             <property name="hibernate.hbm2ddl.auto"
                       value="@clinic.hibernate.hbm2ddl.auto@"/>
 
-            <!--
-                Le profil dev active les logs SQL pour apprendre et diagnostiquer;
-                le profil prod les désactive pour éviter ces logs en exploitation.
-            -->
+            <!-- Log formatted SQL statements in dev diagnostics; disabled in prod. -->
             <property name="hibernate.show_sql"
                       value="@clinic.sql.show@"/>
 
-            <!--
-                Rend les requêtes SQL plus lisibles.
-            -->
+            <!-- Pretty-print SQL output whenever SQL logging is enabled. -->
             <property name="hibernate.format_sql"
                       value="true"/>
 

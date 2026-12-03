@@ -1,6 +1,7 @@
 <%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%@ taglib prefix="c" uri="jakarta.tags.core" %>
 <%@ taglib prefix="fn" uri="jakarta.tags.functions" %>
+<%-- === MISSION: Public consultation slot board grouped by Morning/Afternoon for a chosen doctor & date | Rendered by: SlotListServlet | Uses: layout/header.jspf, layout/footer.jspf, /book, /doctors === --%>
 <c:set var="activeNav" value="slots" />
 <!DOCTYPE html>
 <html lang="en">
@@ -26,6 +27,7 @@
         <a class="btn btn-secondary" href="${pageContext.request.contextPath}/doctors">Browse All Doctors</a>
     </div>
 
+    <%-- Inform signed-in reception staff that bookings here attribute to their desk account --%>
     <c:if test="${sessionScope.role eq 'RECEPTION'}">
         <div class="alert alert-info">
             Reception mode active: bookings created here record your reception staff attribution. You can also use the dedicated
@@ -33,6 +35,7 @@
         </div>
     </c:if>
 
+    <%-- Display informational notice (e.g., past-date adjustment) or top-level validation error --%>
     <c:if test="${not empty notice}">
         <div class="alert alert-warning" role="alert"><c:out value="${notice}" /></div>
     </c:if>
@@ -40,12 +43,14 @@
         <div class="alert alert-error" role="alert"><c:out value="${errors.page}" /></div>
     </c:if>
 
+    <%-- Slot search form submitting GET criteria to SlotListServlet --%>
     <section class="card">
         <form class="form-grid" method="get" action="${pageContext.request.contextPath}/slots">
             <div class="field">
                 <label for="specialtyId">Specialty filter</label>
                 <select id="specialtyId" name="specialtyId">
                     <option value="">All specialties</option>
+                    <%-- Populate active specialty filter options --%>
                     <c:forEach var="spec" items="${specialties}">
                         <option value="${spec.id}" ${spec.id eq specialtyId ? 'selected' : ''}>
                             <c:out value="${spec.name}" />
@@ -58,12 +63,14 @@
                 <label for="doctorId">Doctor <span class="required-mark">*</span></label>
                 <select id="doctorId" name="doctorId" required>
                     <option value="">Choose a doctor</option>
+                    <%-- Populate active doctors filtered by optional specialty --%>
                     <c:forEach var="doctor" items="${doctors}">
                         <option value="${doctor.id}" ${doctor.id eq doctorId ? 'selected' : ''}>
                             <c:out value="${doctor.fullName}" /> &mdash; <c:out value="${doctor.specialty}" /> (<c:out value="${doctor.consultationMinutes}" /> min)
                         </option>
                     </c:forEach>
                 </select>
+                <%-- Show missing or invalid doctorId validation feedback --%>
                 <c:if test="${not empty errors.doctorId}">
                     <p class="field-error" role="alert"><c:out value="${errors.doctorId}" /></p>
                 </c:if>
@@ -72,6 +79,7 @@
             <div class="field">
                 <label for="date">Date <span class="required-mark">*</span></label>
                 <input id="date" name="date" type="date" value="${date}" required>
+                <%-- Show date parsing or past-date validation feedback --%>
                 <c:if test="${not empty errors.date}">
                     <p class="field-error" role="alert"><c:out value="${errors.date}" /></p>
                 </c:if>
@@ -92,6 +100,7 @@
         </form>
     </section>
 
+    <%-- Render slot board only once a valid active doctor is selected with zero validation errors --%>
     <c:if test="${not empty selectedDoctor and empty errors}">
         <section class="card">
             <div class="card-header">
@@ -111,6 +120,7 @@
                 </span>
             </div>
 
+            <%-- Quick date navigation tabs preserving doctorId and optional period filter --%>
             <div class="day-tabs" role="navigation" aria-label="Quick date selector">
                 <c:forEach var="tab" items="${dayTabs}">
                     <a class="day-tab ${tab.selected ? 'is-active' : ''}"
@@ -122,8 +132,10 @@
                 </c:forEach>
             </div>
 
+            <%-- Split available/disabled slot chips into Morning and Afternoon blocks --%>
             <c:choose>
                 <c:when test="${not empty slotBoard}">
+                    <%-- Determine whether Morning and/or Afternoon blocks contain slots --%>
                     <c:set var="hasMorning" value="false" />
                     <c:set var="hasAfternoon" value="false" />
                     <c:forEach var="s" items="${slotBoard}">
@@ -131,12 +143,14 @@
                         <c:if test="${fn:substring(s.startTime, 11, 13) ge '12'}"><c:set var="hasAfternoon" value="true" /></c:if>
                     </c:forEach>
 
+                    <%-- Morning consultation slots (< 12:00) --%>
                     <c:if test="${hasMorning}">
                         <div class="slot-section">
                             <div class="slot-section-title"><span>Morning</span></div>
                             <div class="slot-board">
                                 <c:forEach var="slot" items="${slotBoard}">
                                     <c:if test="${fn:substring(slot.startTime, 11, 13) lt '12'}">
+                                        <%-- Open slots link to /book; booked or past slots render as disabled chips --%>
                                         <c:choose>
                                             <c:when test="${slot.available}">
                                                 <a class="slot-chip"
@@ -158,12 +172,14 @@
                         </div>
                     </c:if>
 
+                    <%-- Afternoon consultation slots (>= 12:00) --%>
                     <c:if test="${hasAfternoon}">
                         <div class="slot-section">
                             <div class="slot-section-title"><span>Afternoon</span></div>
                             <div class="slot-board">
                                 <c:forEach var="slot" items="${slotBoard}">
                                     <c:if test="${fn:substring(slot.startTime, 11, 13) ge '12'}">
+                                        <%-- Open slots link to /book; booked or past slots render as disabled chips --%>
                                         <c:choose>
                                             <c:when test="${slot.available}">
                                                 <a class="slot-chip"
@@ -195,6 +211,7 @@
         </section>
     </c:if>
 
+    <%-- Prompt visitor to select a doctor when none has been chosen yet --%>
     <c:if test="${empty selectedDoctor and empty errors}">
         <section class="card">
             <div class="empty-state">

@@ -32,7 +32,22 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
-/** Mockito unit tests isolate service decisions from the persistence provider. */
+/**
+ * ============================================================
+ * MISSION
+ * ============================================================
+ * Mockito unit tests verifying {@link AppointmentService} business rules in isolation
+ * from JPA/DB persistence:
+ *   - Booking guards (past timestamps, phone/Gmail rules, doctor lock, slot grid, overlap)
+ *   - Patient 1-hour cancellation cutoff vs. Reception cancellation & rescheduling rules
+ *   - Masked cancellation lookup previews and bearer-code hiding from Doctor portal
+ *   - Doctor/Reception dashboard metrics, daily timelines, and schedule authorization
+ *
+ * Verifies:
+ *   - {@link tn.clinic.service.AppointmentService}
+ *   - Collaborates with {@link ClinicConfig}, {@link AuthorizationService}, {@link CodeGenerator}, and mocked repositories
+ * ============================================================
+ */
 class AppointmentServiceTest {
     private AppointmentService service;
     private DoctorRepository doctors;
@@ -44,6 +59,7 @@ class AppointmentServiceTest {
     private AuthorizationService authorization;
     private final LocalDateTime now = LocalDateTime.of(2026, 5, 12, 8, 0);
 
+    /** Initializes AppointmentService with mocked repositories, fixed 08:00 Tunis clock, and mock collaborators. */
     @BeforeEach void setUp() throws Exception {
         service = new AppointmentService();
         doctors = mock(DoctorRepository.class);
@@ -59,6 +75,7 @@ class AppointmentServiceTest {
         inject("clinicConfig", config); inject("codeGenerator", codes); inject("authorizationService", authorization);
     }
 
+    /** Verifies valid booking passes all guards, normalizes contact info, and persists BOOKED status. */
     @Test void bookSavesOneAppointmentAfterEveryGuardPasses() {
         Doctor doctor = activeDoctor();
         when(doctors.findByIdForUpdate(3L, 5_000)).thenReturn(doctor);
@@ -77,6 +94,7 @@ class AppointmentServiceTest {
                 && "amira.patient@gmail.com".equals(a.getPatientEmail())));
     }
 
+    /** Ensures overlapping active appointments fail with OverlapException without saving. */
     @Test void overlappingAppointmentIsRejectedBeforeSave() {
         when(doctors.findByIdForUpdate(3L, 5_000)).thenReturn(activeDoctor());
         when(periods.findByDoctorAndInterval(eq(3L), any(), any())).thenReturn(List.of(period(
@@ -87,6 +105,7 @@ class AppointmentServiceTest {
         verify(appointments, never()).save(any());
     }
 
+    /** Ensures past start times fail validation before acquiring any PESSIMISTIC_WRITE lock. */
     @Test void bookingInThePastIsRejectedBeforeTakingTheDoctorLock() {
         assertThrows(InvalidTimeRangeException.class, () -> service.book(null,
                 new AppointmentRequest(3L, now.minusMinutes(1), "Patient", "+21620123456", "patient@gmail.com")));
@@ -94,6 +113,7 @@ class AppointmentServiceTest {
         verify(appointments, never()).save(any());
     }
 
+    /** Ensures blank phone numbers and non-Gmail addresses fail validation before acquiring any doctor lock. */
     @Test void missingPhoneOrNonGmailEmailIsRejectedBeforeTakingTheDoctorLock() {
         assertThrows(InvalidTimeRangeException.class, () -> service.book(null,
                 new AppointmentRequest(3L, now.plusHours(2), "Patient", null, "patient@gmail.com")));
@@ -111,6 +131,7 @@ class AppointmentServiceTest {
         verify(appointments, never()).save(any());
     }
 
+    /** Ensures authenticated DOCTOR accounts are blocked with 403 when trying to create bookings. */
     @Test void doctorCannotSubmitAReceptionOnlyBooking() {
         Actor doctor = new Actor(10L, "doctor@gmail.com", Role.DOCTOR);
 
@@ -121,6 +142,7 @@ class AppointmentServiceTest {
         verify(appointments, never()).save(any());
     }
 
+    /** Ensures unknown doctorId throws ResourceNotFoundException prior to checking availability. */
     @Test void missingDoctorIsNotFoundAndDoesNotCheckAvailability() {
         when(doctors.findByIdForUpdate(404L, 5_000)).thenReturn(null);
         assertThrows(ResourceNotFoundException.class, () -> service.book(null,
@@ -129,6 +151,7 @@ class AppointmentServiceTest {
         verify(appointments, never()).save(any());
     }
 
+    /** Ensures requested booking interval outside availability windows raises OutsideAvailabilityException. */
     @Test void bookingOutsideAvailabilityIsRejectedBeforeOverlapQuery() {
         when(doctors.findByIdForUpdate(3L, 5_000)).thenReturn(activeDoctor());
         when(periods.findByDoctorAndInterval(eq(3L), any(), any())).thenReturn(List.of());
@@ -138,6 +161,7 @@ class AppointmentServiceTest {
         verify(appointments, never()).save(any());
     }
 
+    /** Ensures off-grid start times inside an open availability window are rejected as unlisted slots. */
     @Test void bookingAtAnUnlistedStartInsideAvailabilityIsRejected() {
         when(doctors.findByIdForUpdate(3L, 5_000)).thenReturn(activeDoctor());
         when(periods.findByDoctorAndInterval(eq(3L), any(), any())).thenReturn(List.of(period(
@@ -150,6 +174,7 @@ class AppointmentServiceTest {
         verify(appointments, never()).save(any());
     }
 
+    /** Ensures the final slot ending right at the availability boundary is accepted when aligned with slot grid. */
     @Test void bookingAtTheAvailabilityEndBoundaryIsAllowedWhenItMatchesTheSlotGrid() {
         when(doctors.findByIdForUpdate(3L, 5_000)).thenReturn(activeDoctor());
         when(periods.findByDoctorAndInterval(eq(3L), any(), any())).thenReturn(List.of(period(
@@ -165,11 +190,13 @@ class AppointmentServiceTest {
         verify(appointments).save(any());
     }
 
+    /** Ensures unknown bearer cancellation code raises ResourceNotFoundException. */
     @Test void unknownCancellationCodeIsNotFound() {
         when(appointments.findByCode("unknown")).thenReturn(null);
         assertThrows(ResourceNotFoundException.class, () -> service.cancel("unknown"));
     }
 
+    /** Ensures patient self-cancellation inside the 1-hour cutoff throws CancellationWindowClosedException. */
     @Test void cancellationIsRejectedInsideTheOneHourWindow() {
         Appointment appointment = appointmentAt(now.plusMinutes(30));
         when(appointments.findByCode("code")).thenReturn(appointment);
@@ -177,6 +204,7 @@ class AppointmentServiceTest {
         assertEquals(AppointmentStatus.BOOKED, appointment.getStatus());
     }
 
+    /** Ensures cancelling an already-CANCELLED appointment is idempotent even inside the 1h cutoff. */
     @Test void cancellationOfAlreadyCancelledAppointmentIsIdempotent() {
         Appointment appointment = appointmentAt(now.plusMinutes(30));
         appointment.setStatus(AppointmentStatus.CANCELLED);
@@ -185,6 +213,7 @@ class AppointmentServiceTest {
         assertEquals(AppointmentStatus.CANCELLED, appointment.getStatus());
     }
 
+    /** Ensures valid patient self-cancellation outside 1h acquires doctor lock, refreshes entity, and cancels. */
     @Test void cancellationBeforeTheOneHourCutoffChangesTheStatus() {
         Appointment appointment = appointmentAt(now.plusHours(2));
         when(appointments.findByCode("code")).thenReturn(appointment);
@@ -195,6 +224,7 @@ class AppointmentServiceTest {
         verify(doctors).findByIdForUpdate(3L, 5_000);
     }
 
+    /** Ensures Reception cancellation refreshes appointment state under lock before transitioning to CANCELLED. */
     @Test void receptionCancellationRefreshesAfterLockAndRecordsOnlyConfirmedCancellation() {
         Actor reception = new Actor(40L, "reception@example.test", Role.RECEPTION);
         Appointment appointment = appointmentAt(now.plusHours(2));
@@ -215,6 +245,7 @@ class AppointmentServiceTest {
         verify(doctors).findByIdForUpdate(3L, 5_000);
     }
 
+    /** Ensures patient self-cancellation of a started appointment is rejected with CancellationWindowClosedException. */
     @Test void cancellationOfAnAlreadyStartedAppointmentIsRejected() {
         Appointment appointment = appointmentAt(now.minusMinutes(1));
         when(appointments.findByCode("code")).thenReturn(appointment);
@@ -222,6 +253,58 @@ class AppointmentServiceTest {
         assertEquals(AppointmentStatus.BOOKED, appointment.getStatus());
     }
 
+    /** Ensures Reception cannot cancel passed/at-start visits while still permitted inside the 1h future window. */
+    @Test void receptionCannotCancelStartedOrPassedAppointmentsButAllowsFutureInsideOneHour() {
+        Actor reception = new Actor(40L, "reception@example.test", Role.RECEPTION);
+
+        // Started 1 minute ago -> rejected.
+        Appointment passedBooking = appointmentAt(now.minusMinutes(1));
+        passedBooking.setStatus(AppointmentStatus.RECEPTION_ACTION_REQUIRED);
+        passedBooking.setReceptionActionRequired(true);
+        when(appointments.findByCode("PAST-CODE")).thenReturn(passedBooking);
+        assertThrows(tn.clinic.service.exception.AppointmentConflictException.class,
+                () -> service.cancelForReception(reception, "PAST-CODE"));
+        assertEquals(AppointmentStatus.RECEPTION_ACTION_REQUIRED, passedBooking.getStatus());
+
+        // Exact start timestamp boundary -> rejected.
+        Appointment boundaryBooking = appointmentAt(now);
+        when(appointments.findByCode("NOW-CODE")).thenReturn(boundaryBooking);
+        assertThrows(tn.clinic.service.exception.AppointmentConflictException.class,
+                () -> service.cancelForReception(reception, "NOW-CODE"));
+        assertEquals(AppointmentStatus.BOOKED, boundaryBooking.getStatus());
+
+        // 30m in the future (inside patient cutoff, before start) -> Reception allowed.
+        Appointment upcomingNearBooking = appointmentAt(now.plusMinutes(30));
+        when(appointments.findByCode("NEAR-CODE")).thenReturn(upcomingNearBooking);
+        assertDoesNotThrow(() -> service.cancelForReception(reception, "NEAR-CODE"));
+        assertEquals(AppointmentStatus.CANCELLED, upcomingNearBooking.getStatus());
+    }
+
+    /** Ensures Reception rescheduling is rejected on passed appointments before taking any doctor lock. */
+    @Test void receptionCannotReschedulePassedAppointment() {
+        User receptionUser = new User();
+        receptionUser.setId(40L);
+        receptionUser.setRole(Role.RECEPTION);
+        receptionUser.setActive(true);
+        when(users.findById(40L)).thenReturn(receptionUser);
+
+        Appointment passedBooking = appointmentAt(now.minusMinutes(10));
+        passedBooking.setId(95L);
+        passedBooking.setStatus(AppointmentStatus.BOOKED);
+        when(appointments.findByIdWithDetails(95L)).thenReturn(passedBooking);
+
+        assertThrows(tn.clinic.service.exception.AppointmentConflictException.class,
+                () -> service.rescheduleForReception(
+                        new Actor(40L, "reception@example.test", Role.RECEPTION),
+                        95L,
+                        3L,
+                        now.plusHours(3)));
+        assertEquals(AppointmentStatus.BOOKED, passedBooking.getStatus());
+        verify(doctors, never()).findByIdForUpdate(any(), anyInt());
+        verify(appointments, never()).save(any());
+    }
+
+    /** Verifies DoctorDashboardStats aggregates repository counts and next upcoming appointment for owning doctor. */
     @Test void doctorDashboardReturnsRealCountsAndNextAppointmentForOwningDoctor() {
         Doctor doctor = activeDoctor();
         Appointment next = appointmentAt(now.plusHours(2));
@@ -245,6 +328,7 @@ class AppointmentServiceTest {
         assertEquals("Next Patient", stats.nextAppointment().patientName());
     }
 
+    /** Ensures appointment detail strips bearer cancel code for doctors, exposes it to Reception, and guards ownership. */
     @Test void appointmentDetailHidesCancelCodeFromDoctorAndEnforcesOwnership() throws Exception {
         inject("authorizationService", new AuthorizationService());
         Doctor doctor = activeDoctor();
@@ -256,19 +340,23 @@ class AppointmentServiceTest {
         appointment.setPatientName("Patient A");
         when(appointments.findByIdWithDetails(77L)).thenReturn(appointment);
 
+        // Doctor receives details without bearer cancel code.
         var doctorDetail = service.getAppointmentDetail(
                 new Actor(10L, "doctor@example.test", Role.DOCTOR), 77L);
         assertNull(doctorDetail.code(), "Doctor portal must not expose the patient bearer code");
         assertEquals("Patient A", doctorDetail.patientName());
 
+        // Reception receives full details including bearer cancel code.
         var receptionDetail = service.getAppointmentDetail(
                 new Actor(99L, "reception@example.test", Role.RECEPTION), 77L);
         assertEquals("SECRET-BEARER-CODE", receptionDetail.code());
 
+        // Foreign doctor is rejected with ForbiddenOperationException.
         assertThrows(ForbiddenOperationException.class, () -> service.getAppointmentDetail(
                 new Actor(999L, "other@example.test", Role.DOCTOR), 77L));
     }
 
+    /** Verifies ReceptionDashboardStats aggregates clinic-wide appointment and active-doctor counters. */
     @Test void receptionDashboardAggregatesClinicCounts() {
         when(appointments.countBookedBetween(any(), any())).thenReturn(5L);
         when(appointments.countUpcomingBooked(now)).thenReturn(11L);
@@ -287,7 +375,9 @@ class AppointmentServiceTest {
         assertEquals(3L, stats.activeDoctorsCount());
     }
 
+    /** Verifies Reception rescheduling supersedes the follow-up row to RESCHEDULED and saves a BOOKED replacement. */
     @Test void rescheduleForReceptionMovesConflictToRescheduledAndBooksReplacement() {
+        // Arrange: flagged follow-up conflict and open target availability window 3h-6h ahead.
         User receptionUser = new User();
         receptionUser.setId(40L);
         receptionUser.setRole(Role.RECEPTION);
@@ -316,9 +406,11 @@ class AppointmentServiceTest {
         when(codes.nextCode()).thenReturn("RESCHEDULED-CODE-123");
         when(appointments.findByCode("RESCHEDULED-CODE-123")).thenReturn(null);
 
+        // Act
         var result = service.rescheduleForReception(
                 new Actor(40L, "reception@example.test", Role.RECEPTION), 77L, 3L, newStart);
 
+        // Assert: original marked RESCHEDULED & linked; new BOOKED replacement saved with fresh code.
         assertEquals(AppointmentStatus.RESCHEDULED, conflict.getStatus());
         assertFalse(conflict.isReceptionActionRequired());
         assertNotNull(conflict.getRescheduledTo());
@@ -331,6 +423,7 @@ class AppointmentServiceTest {
                         && "RESCHEDULED-CODE-123".equals(saved.getCode())));
     }
 
+    /** Ensures terminal RESCHEDULED rows reject subsequent patient cancel, Reception cancel, and reschedule calls. */
     @Test void cancelAndRescheduleRejectAlreadyRescheduledAppointments() {
         Appointment alreadyRescheduled = appointmentAt(now.plusHours(4));
         alreadyRescheduled.setId(88L);
@@ -354,10 +447,12 @@ class AppointmentServiceTest {
                         new Actor(40L, "rec@test", Role.RECEPTION), 88L, 3L, now.plusHours(5)));
     }
 
+    /** Verifies lookupForCancellation masks patient initials and adjusts cancellable flag/message around 1h cutoff. */
     @Test void lookupForCancellationMasksPatientNameAndRespectsCutoff() {
         Doctor doctor = activeDoctor();
         doctor.setSpecialty(new tn.clinic.model.Specialty("Cardiology"));
 
+        // Case 1: >1h ahead -> cancellable with masked full name.
         Appointment openBooking = appointmentAt(now.plusHours(3));
         openBooking.setDoctor(doctor);
         openBooking.setCode("CODE-OPEN-1234567890");
@@ -369,6 +464,7 @@ class AppointmentServiceTest {
         assertEquals("Cardiology", openPreview.specialty());
         assertTrue(openPreview.cancellable());
 
+        // Case 2: <1h ahead -> non-cancellable with contact-reception guidance.
         Appointment lateBooking = appointmentAt(now.plusMinutes(40));
         lateBooking.setDoctor(doctor);
         lateBooking.setCode("CODE-LATE-1234567890");
@@ -378,8 +474,21 @@ class AppointmentServiceTest {
         var latePreview = service.lookupForCancellation("CODE-LATE-1234567890");
         assertEquals("Y***", latePreview.maskedPatientName());
         assertFalse(latePreview.cancellable());
+        assertTrue(latePreview.cutoffMessage().contains("contact reception"));
+
+        // Case 3: started in the past -> non-cancellable with already-passed notice.
+        Appointment passedBooking = appointmentAt(now.minusMinutes(15));
+        passedBooking.setDoctor(doctor);
+        passedBooking.setCode("CODE-PAST-1234567890");
+        passedBooking.setPatientName("Salma");
+        when(appointments.findByCode("CODE-PAST-1234567890")).thenReturn(passedBooking);
+
+        var passedPreview = service.lookupForCancellation("CODE-PAST-1234567890");
+        assertFalse(passedPreview.cancellable());
+        assertTrue(passedPreview.cutoffMessage().contains("already passed"));
     }
 
+    /** Verifies dailyTimeline interleaves BOOKED, AVAILABLE, and BREAK segments and enforces doctor ownership. */
     @Test void dailyTimelineCombinesBookedAvailableAndBreakEntriesWithOwnershipGuard() throws Exception {
         inject("authorizationService", new AuthorizationService());
         Doctor doctor = activeDoctor();
@@ -407,6 +516,7 @@ class AppointmentServiceTest {
                 new Actor(10L, "doctor@example.test", Role.DOCTOR), 99L, date));
     }
 
+    /** Verifies scheduleFor permits owning doctor and Reception while blocking foreign doctors (403) and null actors (401). */
     @Test void scheduleForAllowsOwnDoctorAndReceptionWhileBlockingForeignDoctorAndAnonymous() throws Exception {
         inject("authorizationService", new AuthorizationService());
         Doctor doctor = activeDoctor();
@@ -434,12 +544,14 @@ class AppointmentServiceTest {
                 () -> service.scheduleFor(null, 3L, date));
     }
 
+    /** Fixture builder creating an active 30-min Doctor linked to user id 10. */
     private Doctor activeDoctor() {
         User user = new User(); user.setId(10L); user.setFullName("Dr Test"); user.setActive(true); user.setRole(Role.DOCTOR);
         Doctor doctor = new Doctor(); doctor.setId(3L); doctor.setUser(user); doctor.setConsultationMinutes(30);
         return doctor;
     }
 
+    /** Fixture builder creating a BOOKED 30-min Appointment starting at {@code start}. */
     private Appointment appointmentAt(LocalDateTime start) {
         Appointment appointment = new Appointment(); appointment.setCode("code");
         appointment.setStartTime(start); appointment.setEndTime(start.plusMinutes(30));
@@ -447,6 +559,7 @@ class AppointmentServiceTest {
         appointment.setStatus(AppointmentStatus.BOOKED); return appointment;
     }
 
+    /** Fixture builder creating an AvailabilitySlot window. */
     private AvailabilitySlot period(LocalDateTime start, LocalDateTime end) {
         AvailabilitySlot period = new AvailabilitySlot();
         period.setStartTime(start);
@@ -454,6 +567,7 @@ class AppointmentServiceTest {
         return period;
     }
 
+    /** Reflective field injector wiring mocks and fixed configs onto AppointmentService. */
     private void inject(String name, Object value) throws Exception {
         Field field = AppointmentService.class.getDeclaredField(name); field.setAccessible(true); field.set(service, value);
     }

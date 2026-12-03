@@ -17,9 +17,23 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-/** Unit coverage for public doctor, specialty, and staff profile projections. */
+/**
+ * ============================================================
+ * MISSION
+ * ============================================================
+ * Mockito unit tests verifying {@link DoctorService} read projections and role
+ * guards: distinct sorted public specialties, filtered doctor queries, doctor
+ * self-profile access control, Reception full roster (including inactive doctors),
+ * and grouped public specialty cards.
+ *
+ * Verifies:
+ *   - {@link tn.clinic.service.DoctorService}
+ *   - Collaborates with {@link AuthorizationService} and mocked {@link DoctorRepository}
+ * ============================================================
+ */
 class DoctorServiceTest {
 
+    /** Ensures public specialties are deduplicated and sorted alphabetically by name. */
     @Test
     void publicSpecialtyListIsDistinctAndSorted() throws Exception {
         DoctorService service = createService(mock(DoctorRepository.class));
@@ -37,6 +51,7 @@ class DoctorServiceTest {
         assertEquals(List.of(12L, 11L), specialties.stream().map(specialty -> specialty.id()).toList());
     }
 
+    /** Ensures filtering by specialtyId delegates directly to the filtered active-doctor query. */
     @Test
     void specialtySelectionUsesOnlyTheFilteredActiveDoctorRepositoryQuery() throws Exception {
         DoctorRepository repository = mock(DoctorRepository.class);
@@ -50,8 +65,10 @@ class DoctorServiceTest {
         assertEquals("Cardiology", doctors.get(0).specialty());
     }
 
+    /** Ensures a doctor can load their own profile details while foreign doctorId selection throws 403. */
     @Test
     void findOwnProfileReturnsAuthenticatedDoctorsDetailsAndBlocksForeignDoctorId() throws Exception {
+        // Arrange: link active doctor profile to user id 104.
         DoctorRepository repository = mock(DoctorRepository.class);
         DoctorService service = createService(repository);
         Doctor own = doctor(4L, "Adam", 12L, "Cardiology");
@@ -59,6 +76,7 @@ class DoctorServiceTest {
         when(repository.findByUserIdWithDetails(104L)).thenReturn(own);
         Actor actor = new Actor(104L, "adam@clinic.test", Role.DOCTOR);
 
+        // Act & Assert: own profile succeeds; requesting foreign doctorId 99 throws ForbiddenOperationException.
         var profile = service.findOwnProfile(actor, null);
         assertEquals(4L, profile.doctorId());
         assertEquals("adam@clinic.test", profile.email());
@@ -67,6 +85,7 @@ class DoctorServiceTest {
         assertThrows(ForbiddenOperationException.class, () -> service.findOwnProfile(actor, 99L));
     }
 
+    /** Ensures findAllDoctorsForReception rejects doctors and exposes active + inactive rosters to Reception. */
     @Test
     void findAllDoctorsForReceptionRequiresReceptionRoleAndIncludesInactiveProfiles() throws Exception {
         DoctorRepository repository = mock(DoctorRepository.class);
@@ -75,15 +94,18 @@ class DoctorServiceTest {
         inactive.getUser().setActive(false);
         when(repository.findAll()).thenReturn(List.of(doctor(4L, "Adam", 12L, "Cardiology"), inactive));
 
+        // Verify DOCTOR role is blocked with ForbiddenOperationException.
         assertThrows(ForbiddenOperationException.class, () -> service.findAllDoctorsForReception(
                 new Actor(104L, "adam@clinic.test", Role.DOCTOR)));
 
+        // Verify RECEPTION receives full roster including deactivated doctors.
         var all = service.findAllDoctorsForReception(
                 new Actor(1L, "reception@clinic.test", Role.RECEPTION));
         assertEquals(2, all.size());
         assertEquals(false, all.get(1).active());
     }
 
+    /** Ensures public specialty cards aggregate doctor counts and provide descriptive copy per specialty. */
     @Test
     void findPublicSpecialtyCardsGroupsDoctorsAndSuppliesCopy() throws Exception {
         DoctorRepository repository = mock(DoctorRepository.class);
@@ -102,6 +124,7 @@ class DoctorServiceTest {
         assertEquals(true, cards.get(0).description().length() > 10);
     }
 
+    /** Builds a DoctorService wired with a mocked DoctorRepository and real AuthorizationService. */
     private DoctorService createService(DoctorRepository repository) throws Exception {
         DoctorService service = new DoctorService();
         Field repoField = DoctorService.class.getDeclaredField("doctorRepository");
@@ -113,12 +136,14 @@ class DoctorServiceTest {
         return service;
     }
 
+    /** Reflectively retrieves the injected DoctorRepository from a DoctorService instance. */
     private DoctorRepository getRepository(DoctorService service) throws Exception {
         Field repoField = DoctorService.class.getDeclaredField("doctorRepository");
         repoField.setAccessible(true);
         return (DoctorRepository) repoField.get(service);
     }
 
+    /** Fixture builder creating an active Doctor entity with linked User and Specialty. */
     private Doctor doctor(Long doctorId, String name, Long specialtyId, String specialtyName) {
         User user = new User();
         user.setId(doctorId + 100);

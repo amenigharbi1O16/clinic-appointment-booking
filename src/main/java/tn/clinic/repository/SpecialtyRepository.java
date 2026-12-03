@@ -9,64 +9,57 @@ import java.util.List;
 
 /**
  * ============================================================
- * MISSION DE LA CLASSE
+ * MISSION
  * ============================================================
  *
- * SpecialtyRepository est la couche d'accès aux données
- * de l'entité Specialty.
+ * Encapsulates all JPA/JPQL persistence operations for {@link Specialty} catalog entities.
+ * Services delegate all database reads and writes here rather than manipulating
+ * {@link EntityManager} directly.
  *
- * C'est ici que l'EntityManager est utilisé.
+ * Lifecycle:
+ *   {@code @ApplicationScoped} CDI bean participating in the caller's JTA transaction via
+ *   {@code @PersistenceContext(unitName = "clinicPU")}.
  *
- * Le service ne manipule donc pas directement EntityManager.
- *
- * Architecture :
- *
- * Service
- *    |
- *    v
- * SpecialtyRepository
- *    |
- *    v
- * EntityManager
- *    |
- *    v
- * Database
+ * Collaborators:
+ *   - Services: {@link tn.clinic.service.UserService}, {@link tn.clinic.service.DataSeeder}
+ *   - Models: {@link Specialty}
  */
 @ApplicationScoped
 public class SpecialtyRepository {
 
-    /**
-     * EntityManager fourni par Jakarta Persistence.
-     *
-     * Il permet de :
-     * - persister une entité ;
-     * - rechercher une entité ;
-     * - exécuter des requêtes JPQL.
-     */
+    /** Container-managed JPA EntityManager scoped to the caller's JTA transaction. */
     @PersistenceContext(unitName = "clinicPU")
     private EntityManager entityManager;
 
     /**
-     * Enregistre une nouvelle Specialty.
+     * Persists a new {@link Specialty} entity inside the caller's active transaction.
      *
-     * @param specialty spécialité à enregistrer
+     * @param specialty specialty entity to persist
      */
     public void save(Specialty specialty) {
+        // Persist new medical specialty into the current persistence context
         entityManager.persist(specialty);
     }
 
-    /** Returns one specialty by ID for account creation, or null when absent. */
+    /**
+     * Loads a managed {@link Specialty} by its primary key for staff account provisioning,
+     * returning {@code null} when absent or when {@code specialtyId} is {@code null}.
+     *
+     * @param specialtyId primary key of the specialty, or {@code null}
+     * @return managed {@link Specialty}, or {@code null}
+     */
     public Specialty findById(Long specialtyId) {
+        // Return null when ID is null; otherwise load specialty by primary key
         return specialtyId == null ? null : entityManager.find(Specialty.class, specialtyId);
     }
 
     /**
-     * Recherche toutes les spécialités.
+     * Lists all medical specialties sorted alphabetically by name.
      *
-     * @return liste des spécialités
+     * @return sorted list of all {@link Specialty} records
      */
     public List<Specialty> findAll() {
-
+        // Query all medical specialties ordered alphabetically by name
         return entityManager
                 .createQuery(
                         "SELECT s FROM Specialty s ORDER BY s.name",
@@ -76,16 +69,13 @@ public class SpecialtyRepository {
     }
 
     /**
-     * Recherche une spécialité par son nom.
+     * Finds a medical specialty by its exact unique name using a parameterized JPQL query.
      *
-     * Le paramètre est nommé afin d'éviter
-     * de concaténer directement une valeur dans le JPQL.
-     *
-     * @param name nom recherché
-     * @return spécialité ou null
+     * @param name exact specialty name
+     * @return matching {@link Specialty}, or {@code null} if not found
      */
     public Specialty findByName(String name) {
-
+        // Execute parameterized lookup bounded to one result by exact specialty name
         List<Specialty> results =
                 entityManager
                         .createQuery(
@@ -99,6 +89,7 @@ public class SpecialtyRepository {
                         .setMaxResults(1)
                         .getResultList();
 
+        // Return the matched specialty or null if absent
         return results.isEmpty()
                 ? null
                 : results.get(0);

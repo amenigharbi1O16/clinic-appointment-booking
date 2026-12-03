@@ -22,11 +22,25 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-/** Confirms the REST boundary preserves an authenticated actor for the shared booking service. */
+/**
+ * ============================================================
+ * MISSION
+ * ============================================================
+ * Mockito unit tests verifying {@link AppointmentResource} forwards the
+ * JAX-RS {@link ActorPrincipal}, normalizes patient Gmail/contact inputs,
+ * and returns HTTP 201 Created with a Location header pointing to the confirmation code.
+ *
+ * Verifies:
+ *   - {@link tn.clinic.rest.AppointmentResource}
+ *   - {@link tn.clinic.rest.security.ActorPrincipal}
+ * ============================================================
+ */
 class AppointmentResourceTest {
 
+    /** Ensures POST /api/appointments passes authenticated Reception actor and normalized payload to service. */
     @Test
     void forwardsReceptionActorAndValidatedRequestToAppointmentService() throws Exception {
+        // Arrange: wire AppointmentResource with mocked AppointmentService and Reception SecurityContext.
         AppointmentService service = mock(AppointmentService.class);
         AppointmentResource resource = new AppointmentResource();
         Field serviceField = AppointmentResource.class.getDeclaredField("appointmentService");
@@ -50,8 +64,10 @@ class AppointmentResourceTest {
         body.setPatientPhone("+21620123456");
         body.setPatientEmail("Patient.Example@Gmail.Com");
 
+        // Act: invoke JAX-RS resource create handler directly.
         var response = resource.create(body, uriInfo, securityContext);
 
+        // Assert: HTTP 201 Location URI and normalized AppointmentRequest delivered to service.
         assertEquals(201, response.getStatus());
         assertEquals("http://localhost/api/appointments/secret-code-1234567890",
                 response.getLocation().toString());

@@ -10,39 +10,36 @@
         ============================================================
         MISSION
         ============================================================
+        Configures the Jakarta Servlet 6.1 web deployment descriptor:
+          - HTTP session idle timeout (30 minutes) and HttpOnly/Secure cookie flags
+          - Strict filter pipeline ordering before any Servlet executes
+          - Default entry welcome route (/home)
+          - Sanitized custom JSP error pages (403, 404, 500) without stack traces
 
-        web.xml configure le comportement général de l'application
-        web Jakarta EE.
-
-        Il définit notamment :
-        - session ;
-        - cookie ;
-        - page d'accueil ;
-        - pages d'erreur.
+        Collaborates with:
+          - pom.xml (filters @clinic.cookie.secure@ per Maven dev vs. prod profile)
+          - tn.clinic.web.filter.{EncodingFilter, SecurityFilter, CsrfFilter}
+          - /WEB-INF/views/error/{403, 404, 500}.jsp
+        ============================================================
     -->
 
     <session-config>
 
-        <!--
-            Session expirée après 30 minutes d'inactivité.
-        -->
+        <!-- Expire server-side staff/CSRF HTTP sessions after 30 minutes of inactivity. -->
         <session-timeout>30</session-timeout>
 
         <cookie-config>
 
-            <!--
-                Empêche JavaScript d'accéder directement
-                au cookie de session.
-            -->
+            <!-- Mitigate XSS session theft by blocking client-side document.cookie access. -->
             <http-only>true</http-only>
-            <!-- Maven sets this off for local HTTP and on for the HTTPS production profile. -->
+            <!-- Maven filters this to false on local HTTP dev and true on HTTPS prod. -->
             <secure>@clinic.cookie.secure@</secure>
 
         </cookie-config>
 
     </session-config>
 
-    <!-- Filter order is intentional: decode first, then authorize, then validate POST tokens. -->
+    <!-- Strict filter order: UTF-8 decode first, then role/prefix auth, then CSRF verification. -->
     <filter>
         <filter-name>encodingFilter</filter-name>
         <filter-class>tn.clinic.web.filter.EncodingFilter</filter-class>
@@ -59,19 +56,14 @@
     </filter>
     <filter-mapping><filter-name>csrfFilter</filter-name><url-pattern>/*</url-pattern></filter-mapping>
 
-    <!--
-        URL appelée lorsque l'utilisateur arrive
-        sur la racine de l'application.
-    -->
+    <!-- Route application root "/" requests to HomeServlet (/home). -->
     <welcome-file-list>
 
         <welcome-file>home</welcome-file>
 
     </welcome-file-list>
 
-    <!--
-        Page 403.
-    -->
+    <!-- Custom HTTP 403 Forbidden view hiding internal security/container details. -->
     <error-page>
 
         <error-code>403</error-code>
@@ -82,9 +74,7 @@
 
     </error-page>
 
-    <!--
-        Page 404.
-    -->
+    <!-- Custom HTTP 404 Not Found view hiding internal paths. -->
     <error-page>
 
         <error-code>404</error-code>
@@ -95,9 +85,7 @@
 
     </error-page>
 
-    <!--
-        Page 500.
-    -->
+    <!-- Custom HTTP 500 Internal Server Error view suppressing Java stack traces. -->
     <error-page>
 
         <error-code>500</error-code>

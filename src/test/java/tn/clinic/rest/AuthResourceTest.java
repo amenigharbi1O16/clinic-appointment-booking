@@ -20,13 +20,28 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
-/** Unit tests for the REST login/logout adapter; the same AuthService powers the Web login. */
+/**
+ * ============================================================
+ * MISSION
+ * ============================================================
+ * Mockito unit tests verifying the REST authentication adapter {@link AuthResource}:
+ *   - Session rotation (changeSessionId), actor binding, and CSRF token issuance on login
+ *   - Safe {@link StaffSessionDto} projection excluding password fields
+ *   - Field validation before service call and generic 401 on bad credentials
+ *   - Session invalidation on logout and 401 guard when unauthenticated
+ *
+ * Verifies:
+ *   - {@link tn.clinic.rest.AuthResource}
+ *   - {@link tn.clinic.rest.dto.StaffSessionDto}
+ * ============================================================
+ */
 class AuthResourceTest {
     private AuthResource resource;
     private AuthService authService;
     private HttpServletRequest request;
     private HttpSession session;
 
+    /** Initializes AuthResource with mocked AuthService, HttpServletRequest, and HttpSession. */
     @BeforeEach
     void setUp() throws Exception {
         resource = new AuthResource();
@@ -37,8 +52,10 @@ class AuthResourceTest {
         inject("request", request);
     }
 
+    /** Ensures successful REST login rotates session ID, sets session attributes, and omits password data. */
     @Test
     void successfulLoginUsesSharedAuthenticationAndCreatesSafeSessionResponse() throws Exception {
+        // Arrange: valid active Reception account authenticated by shared AuthService.
         User user = staffUser();
         when(authService.authenticate("reception@clinic.test", "reception123")).thenReturn(user);
         when(request.getSession(true)).thenReturn(session);
@@ -46,8 +63,11 @@ class AuthResourceTest {
         LoginRequestDto body = new LoginRequestDto();
         body.setEmail("reception@clinic.test");
         body.setPassword("reception123");
+
+        // Act
         Response response = resource.login(body);
 
+        // Assert: HTTP 200 StaffSessionDto returned, session ID rotated against fixation, and attributes stored.
         assertEquals(200, response.getStatus());
         StaffSessionDto result = (StaffSessionDto) response.getEntity();
         assertEquals(7L, result.getUserId());
@@ -66,6 +86,7 @@ class AuthResourceTest {
         verify(session).setAttribute("csrfToken", result.getCsrfToken());
     }
 
+    /** Ensures invalid credentials throw AuthenticationRequiredException without creating a session. */
     @Test
     void invalidCredentialsReturnTheSameGenericAuthenticationFailure() {
         when(authService.authenticate("missing@clinic.test", "wrong-password")).thenReturn(null);
@@ -77,6 +98,7 @@ class AuthResourceTest {
         verify(request, never()).getSession(true);
     }
 
+    /** Ensures blank email or null password fails with ApiValidationException before calling AuthService. */
     @Test
     void missingLoginFieldsAreReportedBeforeTheAuthenticationServiceIsCalled() {
         LoginRequestDto body = new LoginRequestDto();
@@ -92,6 +114,7 @@ class AuthResourceTest {
         verify(request, never()).getSession(true);
     }
 
+    /** Ensures logout invalidates an active staff session and returns HTTP 204 No Content. */
     @Test
     void logoutInvalidatesTheExistingStaffSession() {
         when(request.getSession(false)).thenReturn(session);
@@ -104,6 +127,7 @@ class AuthResourceTest {
         verify(session).invalidate();
     }
 
+    /** Ensures logout without an authenticated session actor raises AuthenticationRequiredException. */
     @Test
     void logoutWithoutAStaffActorIsUnauthorized() {
         when(request.getSession(false)).thenReturn(session);
@@ -113,6 +137,7 @@ class AuthResourceTest {
         verify(session, never()).invalidate();
     }
 
+    /** Fixture builder creating an active Reception User entity for login tests. */
     private User staffUser() {
         User user = new User();
         user.setId(7L);
@@ -124,6 +149,7 @@ class AuthResourceTest {
         return user;
     }
 
+    /** Reflective field injector used to wire mocks into AuthResource without CDI. */
     private void inject(String name, Object dependency) throws Exception {
         Field field = AuthResource.class.getDeclaredField(name);
         field.setAccessible(true);

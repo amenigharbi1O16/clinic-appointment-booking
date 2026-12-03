@@ -31,7 +31,21 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
-/** Exercises the JSON resources and exception mapping over real local HTTP requests. */
+/**
+ * ============================================================
+ * MISSION
+ * ============================================================
+ * Embedded Grizzly + Jersey + JSON-B HTTP integration tests exercising real
+ * HTTP/1.1 serialization, routing, DTO validation, and {@link ApiExceptionMapper}
+ * status translation against mocked service boundaries.
+ *
+ * Verifies:
+ *   - {@link tn.clinic.rest.DoctorResource}
+ *   - {@link tn.clinic.rest.AppointmentResource}
+ *   - {@link tn.clinic.rest.ApiExceptionMapper}
+ *   - Request/response JSON-B DTOs in {@code tn.clinic.rest.dto}
+ * ============================================================
+ */
 class RestApiHttpIntegrationTest {
     private final HttpClient client = HttpClient.newHttpClient();
     private final DoctorService doctorService = mock(DoctorService.class);
@@ -40,12 +54,15 @@ class RestApiHttpIntegrationTest {
     private HttpServer server;
     private String baseUrl;
 
+    /** Boots an ephemeral-port Grizzly HTTP server with HK2-bound Mockito service mocks. */
     @BeforeEach
     void startHttpApi() throws IOException {
+        // Reserve an available local ephemeral TCP port.
         int port;
         try (ServerSocket socket = new ServerSocket(0)) {
             port = socket.getLocalPort();
         }
+        // Register resources, exception mapper, JSON-B, and HK2 service bindings.
         ResourceConfig application = new ResourceConfig()
                 .register(new AbstractBinder() {
                     @Override
@@ -64,6 +81,7 @@ class RestApiHttpIntegrationTest {
         server.start();
     }
 
+    /** Tears down the embedded Grizzly server after each HTTP test case. */
     @AfterEach
     void stopHttpApi() {
         if (server != null) {
@@ -71,6 +89,7 @@ class RestApiHttpIntegrationTest {
         }
     }
 
+    /** Verifies GET /api/doctors returns JSON array of safe DoctorSummary DTOs without password fields. */
     @Test
     void listsDoctorsAsSafeJsonDtos() throws Exception {
         when(doctorService.findPublicDoctors()).thenReturn(List.of(
@@ -85,6 +104,7 @@ class RestApiHttpIntegrationTest {
         assertFalse(response.body().toLowerCase().contains("password"));
     }
 
+    /** Verifies GET /api/doctors/{id} maps missing doctor to HTTP 404 NOT_FOUND JSON. */
     @Test
     void returnsDoctorNotFoundAsJson404() throws Exception {
         when(doctorService.findPublicDoctor(404L)).thenReturn(null);
@@ -95,6 +115,7 @@ class RestApiHttpIntegrationTest {
         assertTrue(response.body().contains("NOT_FOUND"));
     }
 
+    /** Verifies GET /api/doctors/{id}/slots parses ISO date query parameter and serializes open slots. */
     @Test
     void listsAvailableSlotsForTheRequestedDay() throws Exception {
         when(slotService.findOpenSlots(eq(3L), any())).thenReturn(List.of(new AvailableSlot(
@@ -109,6 +130,7 @@ class RestApiHttpIntegrationTest {
         verify(slotService).findOpenSlots(eq(3L), eq(java.time.LocalDate.of(2026, 5, 13)));
     }
 
+    /** Rejects non-ISO slot date query string with HTTP 400 BAD_REQUEST before touching SlotService. */
     @Test
     void invalidSlotDateReturnsJson400() throws Exception {
         HttpResponse<String> response = get("doctors/3/slots?date=tomorrow");
@@ -118,6 +140,7 @@ class RestApiHttpIntegrationTest {
         verifyNoInteractions(slotService);
     }
 
+    /** Rejects missing date query parameter on slot lookup with HTTP 400 BAD_REQUEST. */
     @Test
     void missingSlotDateReturnsJson400() throws Exception {
         HttpResponse<String> response = get("doctors/3/slots");
@@ -127,6 +150,7 @@ class RestApiHttpIntegrationTest {
         verifyNoInteractions(slotService);
     }
 
+    /** Maps syntactically malformed JSON payload to HTTP 400 INVALID_JSON. */
     @Test
     void malformedJsonReturnsJson400() throws Exception {
         HttpResponse<String> response = send("POST", "appointments", "{not-json");
@@ -136,8 +160,10 @@ class RestApiHttpIntegrationTest {
         verifyNoInteractions(appointmentService);
     }
 
+    /** Verifies valid POST /api/appointments normalizes Gmail, delegates to service, and returns 201 + Location. */
     @Test
     void postsBookingThroughTheSharedServiceAndReturns201Location() throws Exception {
+        // Arrange: stub confirmation and prepare mixed-case Gmail booking JSON.
         when(appointmentService.book(isNull(), any())).thenReturn(new BookingConfirmation(
                 "secret-code-1234567890", "Dr Example", LocalDateTime.of(2026, 5, 13, 9, 0),
                 LocalDateTime.of(2026, 5, 13, 9, 30), "Patient Example"));
@@ -145,8 +171,10 @@ class RestApiHttpIntegrationTest {
                 + "\"patientName\":\"Patient Example\",\"patientPhone\":\"+216 20 123 456\","
                 + "\"patientEmail\":\"Patient.Example@Gmail.Com\"}";
 
+        // Act
         HttpResponse<String> response = send("POST", "appointments", json);
 
+        // Assert: 201 Created, Location header, BOOKED status, and normalized Gmail in captured request.
         assertEquals(201, response.statusCode());
         assertTrue(response.headers().firstValue("Location").orElse("")
                 .endsWith("/api/appointments/secret-code-1234567890"));
@@ -161,6 +189,7 @@ class RestApiHttpIntegrationTest {
         assertEquals("patient.example@gmail.com", request.getValue().patientEmail());
     }
 
+    /** Verifies invalid basic fields trigger HTTP 400 VALIDATION_ERROR without calling AppointmentService. */
     @Test
     void invalidBookingBodyReturnsFieldErrorsWithoutCallingTheService() throws Exception {
         HttpResponse<String> response = send("POST", "appointments",
@@ -174,6 +203,7 @@ class RestApiHttpIntegrationTest {
         verifyNoInteractions(appointmentService);
     }
 
+    /** Verifies impossible calendar date (Feb 30), seconds in HH:mm, and oversized name/phone/email return field errors. */
     @Test
     void malformedDateTimeAndOversizedContactFieldsReturnFieldErrors() throws Exception {
         String json = "{\"doctorId\":3,\"date\":\"2026-02-30\",\"start\":\"09:00:30\","
@@ -191,6 +221,7 @@ class RestApiHttpIntegrationTest {
         verifyNoInteractions(appointmentService);
     }
 
+    /** Verifies missing patientPhone and patientEmail are rejected at the REST DTO validation layer. */
     @Test
     void missingPatientPhoneAndEmailReturnsValidationErrors() throws Exception {
         HttpResponse<String> missingBoth = send("POST", "appointments",
@@ -203,6 +234,7 @@ class RestApiHttpIntegrationTest {
         verifyNoInteractions(appointmentService);
     }
 
+    /** Verifies non-Gmail patient email addresses return field-level validation error. */
     @Test
     void nonGmailPatientEmailReturnsValidationError() throws Exception {
         HttpResponse<String> wrongDomain = send("POST", "appointments",
@@ -215,6 +247,7 @@ class RestApiHttpIntegrationTest {
         verifyNoInteractions(appointmentService);
     }
 
+    /** Verifies service-thrown InvalidTimeRangeException translates to HTTP 400 BAD_REQUEST JSON. */
     @Test
     void aPastBookingRejectedByTheServiceBecomesBadRequest() throws Exception {
         when(appointmentService.book(isNull(), any()))
@@ -230,6 +263,7 @@ class RestApiHttpIntegrationTest {
         verify(appointmentService).book(isNull(), any());
     }
 
+    /** Verifies service-thrown OverlapException translates to HTTP 409 CONFLICT JSON. */
     @Test
     void bookingRaceConflictIsMappedToJson409() throws Exception {
         when(appointmentService.book(isNull(), any())).thenThrow(new OverlapException());
@@ -242,6 +276,7 @@ class RestApiHttpIntegrationTest {
         assertTrue(response.body().contains("CONFLICT"));
     }
 
+    /** Verifies DELETE /api/appointments/{code} delegates cancellation and returns empty HTTP 204. */
     @Test
     void deletesByCancellationCodeAndReturns204() throws Exception {
         HttpResponse<String> response = send("DELETE", "appointments/secret-code", null);
@@ -251,6 +286,7 @@ class RestApiHttpIntegrationTest {
         verify(appointmentService).cancel("secret-code");
     }
 
+    /** Verifies GET /api/doctors/{id}/schedule delegates to AppointmentService and serializes schedule entries. */
     @Test
     void returnsStaffScheduleDtoThroughTheServiceBoundary() throws Exception {
         when(appointmentService.scheduleFor(isNull(), eq(3L), any())).thenReturn(List.of(
@@ -265,14 +301,17 @@ class RestApiHttpIntegrationTest {
         verify(appointmentService).scheduleFor(isNull(), eq(3L), eq(java.time.LocalDate.of(2026, 5, 13)));
     }
 
+    /** Verifies AuthenticationRequiredException and ForbiddenOperationException map to JSON 401 and 403. */
     @Test
     void unauthenticatedAndForbiddenScheduleErrorsMapTo401And403Json() throws Exception {
+        // Expect 401 UNAUTHORIZED when service rejects unauthenticated schedule access.
         when(appointmentService.scheduleFor(isNull(), eq(3L), any()))
                 .thenThrow(new tn.clinic.service.exception.AuthenticationRequiredException());
         HttpResponse<String> unauth = get("doctors/3/schedule?date=2026-05-13");
         assertEquals(401, unauth.statusCode());
         assertTrue(unauth.body().contains("UNAUTHORIZED"));
 
+        // Expect 403 FORBIDDEN when service rejects cross-doctor or unauthorized schedule access.
         when(appointmentService.scheduleFor(isNull(), eq(4L), any()))
                 .thenThrow(new tn.clinic.service.exception.ForbiddenOperationException());
         HttpResponse<String> forbidden = get("doctors/4/schedule?date=2026-05-13");
@@ -280,6 +319,7 @@ class RestApiHttpIntegrationTest {
         assertTrue(forbidden.body().contains("FORBIDDEN"));
     }
 
+    /** Issues an HTTP/1.1 JSON GET request against the embedded Grizzly server. */
     private HttpResponse<String> get(String path) throws Exception {
         return client.send(HttpRequest.newBuilder(URI.create(baseUrl + path))
                         .version(HttpClient.Version.HTTP_1_1)
@@ -288,6 +328,7 @@ class RestApiHttpIntegrationTest {
                 HttpResponse.BodyHandlers.ofString());
     }
 
+    /** Issues an HTTP/1.1 JSON request with optional body against the embedded Grizzly server. */
     private HttpResponse<String> send(String method, String path, String body) throws Exception {
         HttpRequest.Builder request = HttpRequest.newBuilder(URI.create(baseUrl + path))
                 .version(HttpClient.Version.HTTP_1_1)

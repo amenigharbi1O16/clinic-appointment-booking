@@ -11,8 +11,22 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 
+/**
+ * ============================================================
+ * MISSION
+ * ============================================================
+ * H2 JPA repository integration tests verifying {@link UserRepository} and
+ * {@link SpecialtyRepository} JPQL queries, alphabetical sorting, and active
+ * RECEPTION pessimistic lock query.
+ *
+ * Verifies:
+ *   - {@link tn.clinic.repository.UserRepository}
+ *   - {@link tn.clinic.repository.SpecialtyRepository}
+ * ============================================================
+ */
 class UserAndSpecialtyRepositoryIntegrationTest extends JpaRepositoryIntegrationTestSupport {
 
+    /** Verifies UserRepository saves a user and retrieves it by exact unique email (or null if absent). */
     @Test
     void userRepositoryPersistsAndFindsByUniqueEmail() {
         UserRepository repository = injectEntityManager(new UserRepository());
@@ -31,6 +45,7 @@ class UserAndSpecialtyRepositoryIntegrationTest extends JpaRepositoryIntegration
         assertNull(repository.findByEmail("missing-" + UUID.randomUUID() + "@test.invalid"));
     }
 
+    /** Verifies SpecialtyRepository lookups by name and alphabetical ordering in findAll(). */
     @Test
     void specialtyRepositoryFindsByNameAndReturnsSortedRows() {
         SpecialtyRepository repository = injectEntityManager(new SpecialtyRepository());
@@ -46,6 +61,7 @@ class UserAndSpecialtyRepositoryIntegrationTest extends JpaRepositoryIntegration
         assertEquals("Alpha " + suffix, repository.findAll().get(0).getName());
     }
 
+    /** Ensures findActiveReceptionistsForUpdate selects active RECEPTION accounts only and excludes inactive ones. */
     @Test
     void activeReceptionQueryLocksAndExcludesInactiveAccounts() {
         UserRepository repository = injectEntityManager(new UserRepository());
@@ -62,6 +78,7 @@ class UserAndSpecialtyRepositoryIntegrationTest extends JpaRepositoryIntegration
         assertEquals(active.getEmail(), lockedReceptionists.get(0).getEmail());
     }
 
+    /** Fixture builder creating a RECEPTION User entity with the specified active flag. */
     private User staff(String email, boolean active) {
         User user = new User();
         user.setEmail(email);

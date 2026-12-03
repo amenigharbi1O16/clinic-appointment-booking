@@ -1,6 +1,7 @@
 <%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%@ taglib prefix="c" uri="jakarta.tags.core" %>
 <%@ taglib prefix="fn" uri="jakarta.tags.functions" %>
+<%-- === MISSION: Public medical departments directory listing specialties and active doctor counts | Rendered by: SpecialtyListServlet | Uses: layout/header.jspf, layout/footer.jspf, /doctors === --%>
 <c:set var="activeNav" value="specialties" />
 <!DOCTYPE html>
 <html lang="en">
@@ -22,14 +23,17 @@
         <a class="btn btn-secondary" href="${pageContext.request.contextPath}/doctors">All Doctors</a>
     </div>
 
+    <%-- Medical departments grid card --%>
     <section class="card">
         <div class="card-header">
             <h2>Medical Departments</h2>
             <span class="badge badge-info"><c:out value="${fn:length(specialtyCards)}" /> department(s)</span>
         </div>
+        <%-- Render active specialty cards or empty directory notice --%>
         <c:choose>
             <c:when test="${not empty specialtyCards}">
                 <div class="cards-grid">
+                    <%-- Iterate over each specialty with active doctor count and filtered /doctors link --%>
                     <c:forEach var="specialty" items="${specialtyCards}">
                         <article class="specialty-card">
                             <div>

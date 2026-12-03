@@ -4,19 +4,37 @@
              xsi:schemaLocation="https://jakarta.ee/xml/ns/persistence
              https://jakarta.ee/xml/ns/persistence/persistence_3_2.xsd"
              version="3.2">
+    <!--
+        ============================================================
+        MISSION
+        ============================================================
+        Defines the RESOURCE_LOCAL test persistence unit (clinicTestPU)
+        backed by an isolated in-memory H2 database so repository and
+        workflow integration tests execute real Hibernate JPA + JPQL
+        outside WildFly.
+
+        Collaborates with:
+          - tn.clinic.repository.JpaRepositoryIntegrationTestSupport
+          - tn.clinic.repository.*IntegrationTest
+          - tn.clinic.service.*IntegrationTest
+        ============================================================
+    -->
     <persistence-unit name="clinicTestPU" transaction-type="RESOURCE_LOCAL">
         <provider>org.hibernate.jpa.HibernatePersistenceProvider</provider>
+        <!-- All five JPA entities mirror production clinicPU mappings. -->
         <class>tn.clinic.model.User</class>
         <class>tn.clinic.model.Doctor</class>
         <class>tn.clinic.model.Specialty</class>
         <class>tn.clinic.model.AvailabilitySlot</class>
         <class>tn.clinic.model.Appointment</class>
         <properties>
+            <!-- In-memory H2 instance retained across EntityManagerFactory lifetime in JUnit tests. -->
             <property name="jakarta.persistence.jdbc.driver" value="org.h2.Driver"/>
             <property name="jakarta.persistence.jdbc.url"
                       value="jdbc:h2:mem:clinic_test;DB_CLOSE_DELAY=-1;DB_CLOSE_ON_EXIT=FALSE"/>
             <property name="jakarta.persistence.jdbc.user" value="sa"/>
             <property name="jakarta.persistence.jdbc.password" value=""/>
+            <!-- Recreate and drop clean H2 schema for deterministic isolated test execution. -->
             <property name="hibernate.hbm2ddl.auto" value="create-drop"/>
             <property name="hibernate.jpa.compliance.query" value="true"/>
             <property name="hibernate.show_sql" value="false"/>

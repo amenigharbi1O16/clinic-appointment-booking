@@ -1,6 +1,16 @@
 package tn.clinic.rest.dto;
 
-/** JSON credentials accepted by the REST login endpoint; this object is never returned to clients. */
+/**
+ * ============================================================
+ * MISSION
+ * ============================================================
+ *
+ * Request-only JSON DTO accepted by {@code POST /api/auth/login} in {@code AuthResource}.
+ *
+ * <p><b>DTO Contract:</b> Binds staff {@code email} and {@code password} properties via JSON-B;
+ * validated at the boundary by {@code AuthResource} before delegation to {@code AuthService},
+ * and never serialized back in any response.</p>
+ */
 public class LoginRequestDto {
     private String email;
     private String password;
@@ -11,10 +21,10 @@ public class LoginRequestDto {
 
     /** Returns the staff email submitted by the client for authentication. */
     public String getEmail() { return email; }
-    /** Stores the email value read from the JSON request body. */
+    /** Sets the email value read from the JSON request body. */
     public void setEmail(String email) { this.email = email; }
     /** Returns the password submitted for this single authentication request. */
     public String getPassword() { return password; }
-    /** Stores the password read from JSON so AuthResource can pass it to AuthService. */
+    /** Sets the password read from JSON so {@code AuthResource} can pass it to {@code AuthService}. */
     public void setPassword(String password) { this.password = password; }
 }

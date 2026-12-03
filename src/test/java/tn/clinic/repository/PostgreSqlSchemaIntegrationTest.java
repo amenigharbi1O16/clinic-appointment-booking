@@ -25,13 +25,25 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * Opt-in check against a real PostgreSQL database. Set CLINIC_PG_URL only after applying
- * src/main/resources/db/schema-postgres.sql to a disposable or dedicated test database.
+ * ============================================================
+ * MISSION
+ * ============================================================
+ * Opt-in PostgreSQL integration test (enabled when {@code CLINIC_PG_URL} is set)
+ * validating JPA entities against the hand-applied PostgreSQL DDL
+ * ({@code hibernate.hbm2ddl.auto=validate}) and exercising interval coverage and
+ * half-open overlap JPQL queries on a real PostgreSQL instance.
+ *
+ * Verifies:
+ *   - {@code src/main/resources/db/schema-postgres.sql} schema compatibility
+ *   - {@link tn.clinic.repository.AppointmentRepository}
+ *   - {@link tn.clinic.repository.AvailabilitySlotRepository}
+ * ============================================================
  */
 @EnabledIfEnvironmentVariable(named = "CLINIC_PG_URL", matches = "^jdbc:postgresql:.*$")
 class PostgreSqlSchemaIntegrationTest {
     private static EntityManagerFactory entityManagerFactory;
 
+    /** Opens EntityManagerFactory against PostgreSQL with schema validation enabled. */
     @BeforeAll
     static void openPostgreSqlPersistenceUnit() {
         Map<String, Object> settings = new HashMap<>();
@@ -46,6 +58,7 @@ class PostgreSqlSchemaIntegrationTest {
         entityManagerFactory = Persistence.createEntityManagerFactory("clinicTestPU", settings);
     }
 
+    /** Closes PostgreSQL EntityManagerFactory after test suite completion. */
     @AfterAll
     static void closePostgreSqlPersistenceUnit() {
         if (entityManagerFactory != null) {
@@ -53,12 +66,14 @@ class PostgreSqlSchemaIntegrationTest {
         }
     }
 
+    /** Persists a full doctor/slot/appointment graph inside a rolled-back transaction and runs interval queries. */
     @Test
     void schemaValidatesAndRealJpaQueriesRespectIntervalBoundaries() throws Exception {
         String unique = UUID.randomUUID().toString();
         LocalDateTime dayStart = LocalDateTime.of(2035, 5, 13, 9, 0);
         EntityManager entityManager = entityManagerFactory.createEntityManager();
         try {
+            // Arrange: persist doctor, specialty, 2-hour slot, and 30-min BOOKED appointment.
             entityManager.getTransaction().begin();
             User user = new User();
             user.setEmail("doctor-" + unique + "@test.invalid");
@@ -96,6 +111,7 @@ class PostgreSqlSchemaIntegrationTest {
             entityManager.persist(appointment);
             entityManager.flush();
 
+            // Act & Assert: verify repository queries against real PostgreSQL and roll back cleanly.
             AppointmentRepository appointments = injectEntityManager(new AppointmentRepository(), entityManager);
             AvailabilitySlotRepository availability =
                     injectEntityManager(new AvailabilitySlotRepository(), entityManager);
@@ -115,6 +131,7 @@ class PostgreSqlSchemaIntegrationTest {
         }
     }
 
+    /** Reflectively injects the PostgreSQL EntityManager into a repository instance. */
     private static <T> T injectEntityManager(T repository, EntityManager entityManager) throws Exception {
         Field field = repository.getClass().getDeclaredField("entityManager");
         field.setAccessible(true);

@@ -1,6 +1,7 @@
 <%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%@ taglib prefix="c" uri="jakarta.tags.core" %>
 <%@ taglib prefix="fn" uri="jakarta.tags.functions" %>
+<%-- === MISSION: Reception Portal appointment rescheduling workflow selecting a new active doctor, date & slot | Rendered by: ReceptionRescheduleServlet (/reception/reschedule) | Uses: layout/header.jspf, layout/reception-sidebar.jspf, layout/footer.jspf, app.js ([data-confirm]) === --%>
 <c:set var="activeNav" value="reception-appointments" />
 <!DOCTYPE html>
 <html lang="en">
@@ -31,6 +32,7 @@
             </div>
         </div>
 
+        <%-- Display validation or reschedule conflict error alerts --%>
         <c:if test="${not empty error}">
             <div class="alert alert-error" role="alert"><c:out value="${error}" /></div>
         </c:if>
@@ -38,9 +40,11 @@
             <div class="alert alert-error" role="alert"><c:out value="${slotError}" /></div>
         </c:if>
 
+        <%-- Original appointment summary card --%>
         <section class="card">
             <div class="card-header">
                 <h2>Current Patient &amp; Appointment</h2>
+                <%-- Map original appointment status to badge color --%>
                 <c:set var="origBadge" value="badge-neutral" />
                 <c:if test="${detail.status eq 'BOOKED'}"><c:set var="origBadge" value="badge-success" /></c:if>
                 <c:if test="${detail.status eq 'RECEPTION_ACTION_REQUIRED'}"><c:set var="origBadge" value="badge-warning" /></c:if>
@@ -75,18 +79,29 @@
             </dl>
         </section>
 
+        <%-- Suppress rescheduling UI when appointment is past, CANCELLED, or already RESCHEDULED --%>
         <c:choose>
             <c:when test="${not reschedulable}">
                 <section class="card">
                     <div class="alert alert-warning" role="status">
-                        This appointment is currently <strong><c:out value="${detail.status}" /></strong> and cannot be rescheduled.
+                        <c:choose>
+                            <c:when test="${passed}">
+                                This appointment has already passed and cannot be rescheduled.
+                            </c:when>
+                            <c:otherwise>
+                                This appointment is currently <strong><c:out value="${detail.status}" /></strong> and cannot be rescheduled.
+                            </c:otherwise>
+                        </c:choose>
+                        <%-- Link directly to the replacement appointment if already rescheduled --%>
                         <c:if test="${not empty detail.rescheduledToId}">
                             See <a href="${pageContext.request.contextPath}/reception/appointment?id=${detail.rescheduledToId}">Replacement Appointment #<c:out value="${detail.rescheduledToId}" /></a>.
                         </c:if>
                     </div>
                 </section>
             </c:when>
+            <%-- Active rescheduling steps when appointment is eligible --%>
             <c:otherwise>
+                <%-- Step 1: GET target specialty, active doctor, and date selector --%>
                 <section class="card">
                     <div class="card-header">
                         <h2>Step 1 &mdash; Choose Target Doctor &amp; Date</h2>
@@ -123,6 +138,7 @@
                         <button class="btn btn-secondary" type="submit">Load Slots</button>
                     </form>
 
+                    <%-- Quick 14-day navigation tabs preserving appointment id, specialty, and target doctor --%>
                     <div class="day-tabs" role="navigation" aria-label="Upcoming dates">
                         <c:forEach var="tab" items="${dayTabs}">
                             <a class="day-tab ${tab.selected ? 'is-active' : ''}"
@@ -135,17 +151,20 @@
                     </div>
                 </section>
 
+                <%-- Two-column split: Step 2 slot board (left) and Step 3 confirmation summary (right) --%>
                 <div class="split-layout">
                     <section class="card">
                         <h2>Step 2 &mdash; Pick Open Replacement Slot</h2>
                         <c:choose>
                             <c:when test="${not empty slotBoard}">
+                                <%-- Pre-scan slotBoard for Morning and Afternoon slots --%>
                                 <c:set var="hasMorning" value="false" />
                                 <c:set var="hasAfternoon" value="false" />
                                 <c:forEach var="s" items="${slotBoard}">
                                     <c:if test="${fn:substring(s.startTime, 11, 13) lt '12'}"><c:set var="hasMorning" value="true" /></c:if>
                                     <c:if test="${fn:substring(s.startTime, 11, 13) ge '12'}"><c:set var="hasAfternoon" value="true" /></c:if>
                                 </c:forEach>
+                                <%-- Morning replacement slots (< 12:00) --%>
                                 <c:if test="${hasMorning}">
                                     <div class="slot-section">
                                         <div class="slot-section-title"><span>Morning</span></div>
@@ -172,6 +191,7 @@
                                         </div>
                                     </div>
                                 </c:if>
+                                <%-- Afternoon replacement slots (>= 12:00) --%>
                                 <c:if test="${hasAfternoon}">
                                     <div class="slot-section">
                                         <div class="slot-section-title"><span>Afternoon</span></div>
@@ -205,13 +225,16 @@
                                 </div>
                             </c:otherwise>
                         </c:choose>
+                        <%-- Show slot selection validation error if submitted without a selected startTime --%>
                         <c:if test="${not empty errors.startTime}">
                             <p class="field-error" role="alert"><c:out value="${errors.startTime}" /></p>
                         </c:if>
                     </section>
 
+                    <%-- Sticky Step 3 confirmation panel --%>
                     <aside class="card sticky-summary">
                         <h2>Step 3 &mdash; Confirm Reschedule</h2>
+                        <%-- CSRF-protected POST reschedule form guarded by app.js confirmation dialog --%>
                         <form class="form-stack" method="post" action="${pageContext.request.contextPath}/reception/reschedule"
                               data-confirm="Confirm rescheduling this patient to the newly chosen slot? Appointment #${detail.appointmentId} will become RESCHEDULED and the new slot will become BOOKED.">
                             <input type="hidden" name="_csrf" value="${csrfToken}">

@@ -1,6 +1,7 @@
 <%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%@ taglib prefix="c" uri="jakarta.tags.core" %>
 <%@ taglib prefix="fn" uri="jakarta.tags.functions" %>
+<%-- === MISSION: Reception Portal staff account admin console (create Doctor/Reception users, edit profiles & toggle active state) | Rendered by: UserAdminServlet (/reception/users) | Uses: layout/header.jspf, layout/reception-sidebar.jspf, layout/footer.jspf, app.js ([data-confirm]) === --%>
 <c:set var="activeNav" value="reception-users" />
 <!DOCTYPE html>
 <html lang="en">
@@ -24,6 +25,7 @@
             <a class="btn btn-secondary" href="${pageContext.request.contextPath}/reception/doctors">Doctors Coverage</a>
         </div>
 
+        <%-- Flash success message or top-level account operation error --%>
         <c:if test="${not empty message}">
             <div class="alert alert-success" role="status"><c:out value="${message}" /></div>
         </c:if>
@@ -31,6 +33,7 @@
             <div class="alert alert-error" role="alert"><c:out value="${error}" /></div>
         </c:if>
 
+        <%-- Inline edit panel displayed only when ?editId selects a staff account --%>
         <c:if test="${not empty editUser}">
             <section class="card" aria-label="Edit staff account">
                 <div class="card-header">
@@ -40,6 +43,7 @@
                     </div>
                     <a class="btn btn-secondary btn-sm" href="${pageContext.request.contextPath}/reception/users?roleFilter=${roleFilter}">Cancel Edit</a>
                 </div>
+                <%-- CSRF-protected POST update form (operation=edit) preserving active roleFilter tab --%>
                 <form class="form-grid" method="post" action="${pageContext.request.contextPath}/reception/users">
                     <input type="hidden" name="_csrf" value="${csrfToken}">
                     <input type="hidden" name="operation" value="edit">
@@ -48,10 +52,12 @@
                     <div class="field">
                         <label for="editFullName">Full Name <span class="required-mark">*</span></label>
                         <input id="editFullName" name="fullName" type="text" maxlength="120" required value="<c:out value='${editUser.fullName}' />">
+                        <%-- Show fullName validation error during edit --%>
                         <c:if test="${not empty errors.editFullName}">
                             <p class="field-error" role="alert"><c:out value="${errors.editFullName}" /></p>
                         </c:if>
                     </div>
+                    <%-- Expose specialty and consultation duration fields only when editing a DOCTOR account --%>
                     <c:if test="${editUser.role eq 'DOCTOR'}">
                         <c:set var="editDocProfile" value="${doctorByUserId[editUser.id]}" />
                         <div class="field">
@@ -68,6 +74,7 @@
                             <label for="editMinutes">Consultation Minutes <span class="required-mark">*</span></label>
                             <input id="editMinutes" name="consultationMinutes" type="number" min="5" max="240" required
                                    value="${not empty editDocProfile ? editDocProfile.consultationMinutes : 30}">
+                            <%-- Show consultationMinutes validation error during doctor edit --%>
                             <c:if test="${not empty errors.editMinutes}">
                                 <p class="field-error" role="alert"><c:out value="${errors.editMinutes}" /></p>
                             </c:if>
@@ -80,6 +87,7 @@
             </section>
         </c:if>
 
+        <%-- Side-by-side dedicated account creation cards (Doctor vs Reception) --%>
         <div class="cards-two-col">
             <section class="card" aria-label="Create new doctor account">
                 <div class="card-header">
@@ -89,6 +97,7 @@
                     </div>
                     <span class="badge badge-info">DOCTOR</span>
                 </div>
+                <%-- CSRF-protected POST creation form (operation=createDoctor) handled by UserAdminServlet --%>
                 <form class="form-stack" method="post" action="${pageContext.request.contextPath}/reception/users">
                     <input type="hidden" name="_csrf" value="${csrfToken}">
                     <input type="hidden" name="operation" value="createDoctor">
@@ -156,6 +165,7 @@
                     </div>
                     <span class="badge badge-teal">RECEPTION</span>
                 </div>
+                <%-- CSRF-protected POST creation form (operation=createReception) handled by UserAdminServlet --%>
                 <form class="form-stack" method="post" action="${pageContext.request.contextPath}/reception/users">
                     <input type="hidden" name="_csrf" value="${csrfToken}">
                     <input type="hidden" name="operation" value="createReception">
@@ -192,6 +202,7 @@
             </section>
         </div>
 
+        <%-- Role filter tab strip controlling which staff list sections render below --%>
         <section class="card">
             <div class="card-header">
                 <h2>User Management Lists</h2>
@@ -206,6 +217,7 @@
             </div>
         </section>
 
+        <%-- Render Doctor accounts table when ALL or DOCTOR tab is selected --%>
         <c:if test="${roleFilter eq 'ALL' or roleFilter eq 'DOCTOR'}">
             <section class="card" aria-label="Doctor accounts list">
                 <div class="card-header">
@@ -224,6 +236,7 @@
                         </tr>
                         </thead>
                         <tbody>
+                        <%-- Iterate over registered Doctor staff accounts --%>
                         <c:forEach var="user" items="${doctorStaff}">
                             <c:set var="docMeta" value="${doctorByUserId[user.id]}" />
                             <tr>
@@ -248,6 +261,7 @@
                                             <a class="btn btn-secondary btn-sm"
                                                href="${pageContext.request.contextPath}/reception/schedule?doctorId=${user.doctorId}">Schedule</a>
                                         </c:if>
+                                        <%-- CSRF-protected active/inactive toggle guarded by app.js confirmation modal --%>
                                         <form method="post" action="${pageContext.request.contextPath}/reception/users"
                                               data-confirm="${user.active ? 'Deactivate this doctor account? Future BOOKED visits will move to RECEPTION_ACTION_REQUIRED.' : 'Reactivate this doctor account?'}">
                                             <input type="hidden" name="_csrf" value="${csrfToken}">
@@ -269,6 +283,7 @@
             </section>
         </c:if>
 
+        <%-- Render Reception accounts table when ALL or RECEPTION tab is selected --%>
         <c:if test="${roleFilter eq 'ALL' or roleFilter eq 'RECEPTION'}">
             <section class="card" aria-label="Reception accounts list">
                 <div class="card-header">
@@ -287,6 +302,7 @@
                         </tr>
                         </thead>
                         <tbody>
+                        <%-- Iterate over registered Reception staff accounts --%>
                         <c:forEach var="user" items="${receptionStaff}">
                             <tr>
                                 <td><strong><c:out value="${user.fullName}" /></strong></td>
@@ -301,6 +317,7 @@
                                     <div class="table-actions">
                                         <a class="btn btn-secondary btn-sm"
                                            href="${pageContext.request.contextPath}/reception/users?roleFilter=${roleFilter}&amp;editId=${user.id}">Edit</a>
+                                        <%-- CSRF-protected active/inactive toggle guarded by app.js confirmation modal --%>
                                         <form method="post" action="${pageContext.request.contextPath}/reception/users"
                                               data-confirm="${user.active ? 'Deactivate this reception account?' : 'Reactivate this reception account?'}">
                                             <input type="hidden" name="_csrf" value="${csrfToken}">

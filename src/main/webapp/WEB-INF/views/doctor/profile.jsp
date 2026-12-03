@@ -1,6 +1,7 @@
 <%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%@ taglib prefix="c" uri="jakarta.tags.core" %>
 <%@ taglib prefix="fn" uri="jakarta.tags.functions" %>
+<%-- === MISSION: Read-only Doctor Portal profile showing clinical specialty, duration & account status | Rendered by: DoctorOwnProfileServlet (/doctor/profile) | Uses: layout/header.jspf, layout/doctor-sidebar.jspf, layout/footer.jspf === --%>
 <c:set var="activeNav" value="doctor-profile" />
 <!DOCTYPE html>
 <html lang="en">
@@ -32,10 +33,12 @@
             </div>
         </div>
 
+        <%-- Display profile lookup error if doctor record could not be loaded --%>
         <c:if test="${not empty error}">
             <div class="alert alert-error" role="alert"><c:out value="${error}" /></div>
         </c:if>
 
+        <%-- Render clinical account metadata card when doctor profile is present --%>
         <c:if test="${not empty profile}">
             <section class="card">
                 <div class="card-header">

@@ -1,6 +1,9 @@
+<%-- === MISSION: Shared page footer, accessible confirmation modal & JS bootstrap | Included by: all JSP views | Uses: sessionScope.role, assets/app.js === --%>
 <footer class="site-footer">
     <div class="footer-inner">
+        <%-- Role-isolated footer quick links --%>
         <c:choose>
+            <%-- Doctor portal footer links --%>
             <c:when test="${sessionScope.role eq 'DOCTOR'}">
                 <span>Clinic Appointment Booking &middot; Doctor Portal &middot; All times in Africa/Tunis</span>
                 <div class="footer-links">
@@ -11,6 +14,7 @@
                     <a href="${pageContext.request.contextPath}/doctor/profile">Profile</a>
                 </div>
             </c:when>
+            <%-- Reception portal footer links --%>
             <c:when test="${sessionScope.role eq 'RECEPTION'}">
                 <span>Clinic Appointment Booking &middot; Reception Portal &middot; All times in Africa/Tunis</span>
                 <div class="footer-links">
@@ -21,6 +25,7 @@
                     <a href="${pageContext.request.contextPath}/reception/users">Users</a>
                 </div>
             </c:when>
+            <%-- Public patient footer links including staff portal entry points --%>
             <c:otherwise>
                 <span>Clinic Appointment Booking &middot; All times in Africa/Tunis &middot; Online booking without patient account</span>
                 <div class="footer-links">
@@ -36,6 +41,7 @@
     </div>
 </footer>
 
+<%-- Shared accessible modal dialog populated by app.js for form[data-confirm] submissions --%>
 <div class="modal-backdrop is-hidden" role="dialog" aria-modal="true" aria-labelledby="confirmModalTitle" data-confirm-modal="true">
     <div class="modal-dialog">
         <h2 id="confirmModalTitle">Confirm Action</h2>
@@ -47,4 +53,5 @@
     </div>
 </div>
 
+<%-- Load progressive-enhancement UI behaviors (nav drawer, quick search, confirm modal, copy/print) --%>
 <script src="${pageContext.request.contextPath}/assets/app.js"></script>

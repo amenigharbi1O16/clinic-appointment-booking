@@ -4,7 +4,26 @@ import tn.clinic.model.AppointmentStatus;
 
 import java.time.LocalDateTime;
 
-/** Staff-only appointment data detached from lazy JPA relationships for a JSP. */
+/**
+ * ============================================================
+ * MISSION
+ * ============================================================
+ * Staff-only appointment projection detached from lazy JPA entities for
+ * doctor schedules, filtered appointment tables, and dashboard next-visit cards.
+ * Exposes patient contact details and conflict flags while omitting the
+ * patient cancellation bearer code.
+ *
+ * Collaborators:
+ * - Produced by: AppointmentService (scheduleFor, doctorAppointments,
+ *                receptionAppointments, doctorDashboard via DoctorDashboardStats)
+ * - Consumed by: ScheduleItemDto.from (DoctorResource.getSchedule),
+ *                DoctorDashboardServlet (doctor/dashboard.jsp),
+ *                DoctorAppointmentsServlet (doctor/appointments.jsp),
+ *                ScheduleServlet (doctor/schedule.jsp),
+ *                ReceptionHomeServlet (reception/home.jsp),
+ *                ReceptionAppointmentsServlet (reception/appointments.jsp),
+ *                ReceptionDoctorsServlet
+ */
 public record ScheduleEntry(
         Long appointmentId,
         Long doctorId,
@@ -16,24 +35,24 @@ public record ScheduleEntry(
         String patientEmail,
         AppointmentStatus status,
         boolean receptionActionRequired) {
-    /** Exposes schedule values as ordinary JSP bean properties. */
+    /** Returns the persisted appointment identifier. */
     public Long getAppointmentId() { return appointmentId; }
-    /** Returns the owning doctor profile ID. */
+    /** Returns the owning doctor profile identifier. */
     public Long getDoctorId() { return doctorId; }
-    /** Returns the doctor's display name. */
+    /** Returns the assigned doctor's display name. */
     public String getDoctorName() { return doctorName; }
-    /** Returns the appointment start. */
+    /** Returns the appointment's inclusive local start timestamp. */
     public LocalDateTime getStartTime() { return startTime; }
-    /** Returns the appointment end. */
+    /** Returns the appointment's exclusive local end timestamp. */
     public LocalDateTime getEndTime() { return endTime; }
     /** Returns the patient's display name. */
     public String getPatientName() { return patientName; }
-    /** Returns the patient's phone when supplied. */
+    /** Returns the patient's phone number when supplied. */
     public String getPatientPhone() { return patientPhone; }
-    /** Returns the patient's email when supplied. */
+    /** Returns the patient's email address when supplied. */
     public String getPatientEmail() { return patientEmail; }
     /** Returns the persisted appointment status. */
     public AppointmentStatus getStatus() { return status; }
-    /** Reports whether reception must review the appointment. */
+    /** Reports whether Reception must review or resolve this appointment. */
     public boolean isReceptionActionRequired() { return receptionActionRequired; }
 }

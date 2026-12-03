@@ -26,7 +26,19 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
-/** Verifies availability conflict handling and preservation/flagging of existing bookings. */
+/**
+ * ============================================================
+ * MISSION
+ * ============================================================
+ * Mockito unit tests verifying {@link AvailabilityService} period management,
+ * pessimistic doctor locking, overlap prevention, and automatic Reception
+ * follow-up flagging/healing when availability windows change.
+ *
+ * Verifies:
+ *   - {@link tn.clinic.service.AvailabilityService}
+ *   - Collaborates with {@link ClinicConfig}, {@link AuthorizationService}, and mocked repositories
+ * ============================================================
+ */
 class AvailabilityServiceTest {
     private AvailabilityService service;
     private DoctorRepository doctors;
@@ -36,6 +48,7 @@ class AvailabilityServiceTest {
     private final Actor reception = new Actor(40L, "reception@example.test", Role.RECEPTION);
     private final LocalDateTime now = LocalDateTime.of(2026, 5, 12, 8, 0);
 
+    /** Initializes AvailabilityService with mocked repositories, AuthorizationService, and fixed clock. */
     @BeforeEach
     void setUp() throws Exception {
         service = new AvailabilityService();
@@ -51,6 +64,7 @@ class AvailabilityServiceTest {
                 Instant.parse("2026-05-12T07:00:00Z"), ZoneId.of("Africa/Tunis"))));
     }
 
+    /** Ensures overlapping availability windows throw AvailabilityConflictException before persistence. */
     @Test
     void overlappingAvailabilityPeriodIsRejectedBeforeItIsSaved() {
         LocalDateTime start = now.plusHours(1);
@@ -66,6 +80,7 @@ class AvailabilityServiceTest {
         verifyNoInteractions(appointments);
     }
 
+    /** Ensures valid availability periods verify Reception role, acquire doctor lock, save, and refresh flags. */
     @Test
     void validReceptionPeriodIsSavedAndExistingFlagsAreRechecked() {
         LocalDateTime start = now.plusHours(1);
@@ -86,6 +101,7 @@ class AvailabilityServiceTest {
         verify(doctors).refreshLinkedUser(doctor);
     }
 
+    /** Ensures an inactive doctor detected after lock acquisition fails with ResourceNotFoundException. */
     @Test
     void inactiveDoctorCannotRestoreAvailabilityAfterItsLockIsAcquired() {
         Doctor doctor = activeDoctor();
@@ -100,6 +116,7 @@ class AvailabilityServiceTest {
         verify(appointments, never()).findFutureForAvailabilityCheck(any(), any());
     }
 
+    /** Ensures zero-length or cross-midnight periods fail validation before touching repositories. */
     @Test
     void invalidOrCrossMidnightPeriodIsRejectedBeforeRepositoryAccess() {
         LocalDateTime start = now.plusHours(1);
@@ -112,8 +129,10 @@ class AvailabilityServiceTest {
         verifyNoInteractions(doctors, periods, appointments, authorization);
     }
 
+    /** Ensures deleting uncovered availability moves future BOOKED appointments to RECEPTION_ACTION_REQUIRED. */
     @Test
     void removingAvailabilityMovesBookedAppointmentOutOfBookedToReceptionActionRequired() {
+        // Arrange: slot 5 covers a future BOOKED appointment that will lose coverage on delete.
         AvailabilitySlot slot = new AvailabilitySlot();
         slot.setId(5L);
         slot.setDoctor(activeDoctor());
@@ -128,14 +147,18 @@ class AvailabilityServiceTest {
         when(periods.existsCoveringInterval(3L, appointmentStart, appointmentStart.plusMinutes(30)))
                 .thenReturn(false);
 
+        // Act
         service.removePeriod(reception, 5L);
 
+        // Assert: slot removed and appointment flagged for Reception follow-up.
         verify(periods).delete(slot);
         assertEquals(AppointmentStatus.RECEPTION_ACTION_REQUIRED, appointment.getStatus());
         assertTrue(appointment.isReceptionActionRequired());
     }
 
+    /** Ensures restoring coverage heals a flagged appointment back to BOOKED when no conflict took its slot. */
     @Test void restoringAvailabilityHealsConflictUnlessAnotherBookingTookTheSlot() {
+        // Arrange: previously uncovered appointment marked RECEPTION_ACTION_REQUIRED with zero overlaps.
         Doctor doctor = activeDoctor();
         LocalDateTime start = now.plusHours(3);
         Appointment conflict = new Appointment();
@@ -153,8 +176,10 @@ class AvailabilityServiceTest {
         when(periods.existsCoveringInterval(3L, start, start.plusMinutes(30))).thenReturn(true);
         when(appointments.countOverlapping(3L, start, start.plusMinutes(30))).thenReturn(0L);
 
+        // Act
         service.addPeriod(reception, 3L, start.minusHours(1), start.plusHours(1));
 
+        // Assert: appointment healed in place without creating a duplicate row.
         assertEquals(AppointmentStatus.BOOKED, conflict.getStatus());
         assertFalse(conflict.isReceptionActionRequired());
         assertEquals(44L, conflict.getId());
@@ -163,6 +188,7 @@ class AvailabilityServiceTest {
         verify(appointments, never()).save(any());
     }
 
+    /** Ensures flagged appointments remain RECEPTION_ACTION_REQUIRED if another active booking now overlaps. */
     @Test void conflictingBookedAppointmentKeepsFollowUpOpenWhenAvailabilityReturns() {
         Doctor doctor = activeDoctor();
         LocalDateTime start = now.plusHours(3);
@@ -185,6 +211,7 @@ class AvailabilityServiceTest {
         verify(appointments, never()).save(any());
     }
 
+    /** Ensures RECEPTION_ACTION_REQUIRED rows with inconsistent boolean flag are normalized without auto-healing. */
     @Test void inconsistentFollowUpFlagDoesNotMakeAppointmentEligibleForRestoration() {
         Doctor doctor = activeDoctor();
         LocalDateTime start = now.plusHours(3);
@@ -206,6 +233,7 @@ class AvailabilityServiceTest {
         verify(appointments, never()).countOverlapping(any(), any(), any());
     }
 
+    /** Ensures a doctor can resize their own availability period without tripping self-overlap. */
     @Test void doctorMayUpdateOwnAvailabilityPeriodWithoutSiblingOverlap() throws Exception {
         inject("authorizationService", new AuthorizationService());
         Doctor doctor = activeDoctor();
@@ -228,7 +256,9 @@ class AvailabilityServiceTest {
         assertEquals(now.plusHours(5), existing.getEndTime());
     }
 
+    /** Ensures updatePeriod blocks overlaps against sibling slots and blocks foreign doctors with 403. */
     @Test void updatePeriodRejectsOverlappingSiblingOrForeignDoctor() throws Exception {
+        // Arrange: existing slot 5 and sibling slot 6 for doctor 3.
         inject("authorizationService", new AuthorizationService());
         Doctor doctor = activeDoctor();
         AvailabilitySlot existing = new AvailabilitySlot();
@@ -246,9 +276,11 @@ class AvailabilityServiceTest {
         when(periods.findById(5L)).thenReturn(existing);
         when(periods.findByDoctorAndInterval(eq(3L), any(), any())).thenReturn(List.of(existing, sibling));
 
+        // Assert sibling overlap fails with AvailabilityConflictException.
         assertThrows(AvailabilityConflictException.class, () -> service.updatePeriod(
                 reception, 5L, now.plusHours(2), now.plusHours(5)));
 
+        // Assert foreign doctor actor fails with ForbiddenOperationException.
         User foreignUser = new User();
         foreignUser.setId(99L);
         foreignUser.setRole(Role.DOCTOR);
@@ -261,6 +293,7 @@ class AvailabilityServiceTest {
                 new Actor(99L, "other@example.test", Role.DOCTOR), 5L, now.plusHours(2), now.plusHours(3)));
     }
 
+    /** Fixture builder creating an active 30-min Doctor linked to user id 30. */
     private Doctor activeDoctor() {
         User user = new User();
         user.setId(30L);
@@ -274,6 +307,7 @@ class AvailabilityServiceTest {
         return doctor;
     }
 
+    /** Reflective field injector used to wire mocks and fixed ClinicConfig onto AvailabilityService. */
     private void inject(String name, Object value) throws Exception {
         Field field = AvailabilityService.class.getDeclaredField(name);
         field.setAccessible(true);
